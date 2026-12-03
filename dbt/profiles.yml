@@ -1,0 +1,14 @@
+# Credentials come from Application Default Credentials (gcloud locally, google-github-actions/auth in CI).
+transit:
+  target: prod
+  outputs:
+    prod:
+      type: bigquery
+      method: oauth
+      project: "{{ env_var('BQ_PROJECT') }}"
+      dataset: analytics
+      location: "{{ env_var('BQ_LOCATION', 'US') }}"
+      threads: 4
+      job_execution_timeout_seconds: 600
+      # Guardrail: no single query may bill more than 10 GB.
+      maximum_bytes_billed: 10000000000

@@ -1,0 +1,23 @@
+version: 2
+
+sources:
+  - name: raw
+    database: "{{ env_var('BQ_PROJECT') }}"
+    schema: "{{ env_var('BQ_RAW_DATASET', 'raw') }}"
+    description: Loaded by `python -m transit.daily`. Daily tables are partitioned by service_date.
+    tables:
+      - name: arrivals
+        config:
+          loaded_at_field: arrived_at
+          freshness:
+            warn_after: {count: 30, period: hour}
+            error_after: {count: 48, period: hour}
+      - name: positions
+      - name: trip_statuses
+      - name: polls
+      - name: static_versions
+      - name: static_routes
+      - name: static_trips
+      - name: static_stop_times
+      - name: static_calendar
+      - name: static_calendar_dates

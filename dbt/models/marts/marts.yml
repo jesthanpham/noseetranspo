@@ -1,0 +1,26 @@
+version: 2
+
+models:
+  - name: network_daily
+    description: Whole-network numbers per service day. Feeds the site's headline.
+    columns:
+      - name: service_date
+        data_tests: [unique, not_null]
+  - name: route_daily
+    columns:
+      - name: route_id
+        data_tests: [not_null]
+  - name: hall_of_shame
+    columns:
+      - name: route_id
+        data_tests: [unique, not_null]
+      - name: shame_rank
+        data_tests: [unique]
+  - name: collector_health
+    columns:
+      - name: service_date
+        data_tests: [unique, not_null]
+  - name: ghost_trips_daily
+    columns:
+      - name: service_date
+        data_tests: [unique, not_null]

@@ -1,0 +1,27 @@
+version: 2
+
+models:
+  - name: stg_arrivals
+    columns:
+      - name: arrival_key
+        data_tests: [unique, not_null]
+      - name: arrived_at
+        data_tests: [not_null]
+      - name: method
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [stopped, passed]
+  - name: stg_polls
+    columns:
+      - name: polled_at
+        data_tests: [not_null]
+      - name: feed
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [vehicle_positions, trip_updates]
+  - name: stg_static_versions
+    columns:
+      - name: feed_version
+        data_tests: [unique, not_null]
