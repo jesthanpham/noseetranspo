@@ -1,0 +1,15 @@
+.superpowers/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
+.terraform/
+*.tfstate*
+.terraform.lock.hcl.bak
+site/data/
+build/
+.env
