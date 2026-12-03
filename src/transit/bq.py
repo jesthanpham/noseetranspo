@@ -1,0 +1,78 @@
+"""BigQuery loads. Daily tables are loaded one date partition at a time (WRITE_TRUNCATE), so
+re-running a day replaces it cleanly. Static schedule versions are appended once each."""
+
+import io
+import zipfile
+from datetime import date
+from pathlib import Path
+
+import pyarrow as pa
+import pyarrow.csv as pacsv
+import pyarrow.parquet as pq
+from google.api_core.exceptions import NotFound
+from google.cloud import bigquery
+
+STATIC_FILES = ("routes", "trips", "stops", "stop_times", "calendar", "calendar_dates")
+
+
+def load_partition(client, table_id: str, path: Path, service_date: date) -> None:
+    config = bigquery.LoadJobConfig(
+        source_format=bigquery.SourceFormat.PARQUET,
+        write_disposition=bigquery.WriteDisposition.WRITE_TRUNCATE,
+        time_partitioning=bigquery.TimePartitioning(field="service_date"),
+    )
+    with open(path, "rb") as f:
+        client.load_table_from_file(f, f"{table_id}${service_date:%Y%m%d}", job_config=config).result()
+
+
+def loaded_versions(client, dataset: str) -> set[str]:
+    try:
+        rows = client.query(f"select distinct feed_version from `{dataset}.static_versions`").result()
+    except NotFound:
+        return set()
+    return {r["feed_version"] for r in rows}
+
+
+def _append_parquet(client, table_id: str, table: pa.Table) -> None:
+    buf = io.BytesIO()
+    pq.write_table(table, buf)
+    buf.seek(0)
+    config = bigquery.LoadJobConfig(
+        source_format=bigquery.SourceFormat.PARQUET,
+        write_disposition=bigquery.WriteDisposition.WRITE_APPEND,
+        schema_update_options=[bigquery.SchemaUpdateOption.ALLOW_FIELD_ADDITION],
+    )
+    client.load_table_from_file(buf, table_id, job_config=config).result()
+
+
+def _read_gtfs_csv(raw: bytes) -> pa.Table:
+    """Every column as a string: GTFS times like 25:10:00 must not be parsed as clock times."""
+    header = raw.split(b"\n", 1)[0].decode("utf-8-sig").strip()
+    names = [n.strip() for n in header.split(",")]
+    return pacsv.read_csv(
+        io.BytesIO(raw),
+        read_options=pacsv.ReadOptions(encoding="utf-8"),
+        convert_options=pacsv.ConvertOptions(column_types=dict.fromkeys(names, pa.string())),
+    ).rename_columns(names)
+
+
+def load_static_version(client, dataset: str, zip_bytes: bytes, version: str) -> bool:
+    """Append each GTFS file to raw.static_<name> with a feed_version column. Returns False if the
+    version was already loaded."""
+    if version in loaded_versions(client, dataset):
+        return False
+    with zipfile.ZipFile(io.BytesIO(zip_bytes)) as z:
+        present = set(z.namelist())
+        for name in STATIC_FILES:
+            if f"{name}.txt" not in present:
+                continue
+            table = _read_gtfs_csv(z.read(f"{name}.txt"))
+            table = table.append_column("feed_version", pa.array([version] * table.num_rows, pa.string()))
+            _append_parquet(client, f"{dataset}.static_{name}", table)
+    fetched = date(int(version[:4]), int(version[4:6]), int(version[6:8]))
+    _append_parquet(
+        client,
+        f"{dataset}.static_versions",
+        pa.table({"feed_version": [version], "fetched_date": pa.array([fetched], pa.date32())}),
+    )
+    return True

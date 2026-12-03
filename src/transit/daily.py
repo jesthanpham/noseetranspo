@@ -1,0 +1,203 @@
+"""Daily batch: turn one service day's raw feed objects in S3 into Parquet tables and load them
+into BigQuery.
+
+Run: python -m transit.daily [--date YYYY-MM-DD]   (default: yesterday, Ottawa time)
+"""
+
+import argparse
+import gzip
+import os
+import tempfile
+from collections.abc import Iterator
+from dataclasses import asdict
+from datetime import UTC, date, datetime, time, timedelta
+from pathlib import Path
+
+import boto3
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+from transit.arrivals import infer_arrivals
+from transit.config import TZ
+from transit.parse import parse_trip_updates, parse_vehicle_positions
+
+VP_FEED, TU_FEED = "vehicle_positions", "trip_updates"
+WINDOW_END_HOUR_NEXT_DAY = 6  # trips that started on the service date can run past midnight
+
+SCHEMAS = {
+    "positions": pa.schema(
+        [
+            ("service_date", pa.date32()),
+            ("vehicle_id", pa.string()),
+            ("trip_id", pa.string()),
+            ("route_id", pa.string()),
+            ("start_date", pa.string()),
+            ("stop_id", pa.string()),
+            ("stop_sequence", pa.int64()),
+            ("status", pa.string()),
+            ("lat", pa.float64()),
+            ("lon", pa.float64()),
+            ("ts", pa.timestamp("s", tz="UTC")),
+        ]
+    ),
+    "arrivals": pa.schema(
+        [
+            ("service_date", pa.date32()),
+            ("trip_id", pa.string()),
+            ("route_id", pa.string()),
+            ("stop_id", pa.string()),
+            ("stop_sequence", pa.int64()),
+            ("arrived_at", pa.timestamp("s", tz="UTC")),
+            ("method", pa.string()),
+        ]
+    ),
+    "trip_statuses": pa.schema(
+        [
+            ("service_date", pa.date32()),
+            ("trip_id", pa.string()),
+            ("route_id", pa.string()),
+            ("ever_canceled", pa.bool_()),
+            ("last_relationship", pa.string()),
+            ("last_seen", pa.timestamp("s", tz="UTC")),
+        ]
+    ),
+    "polls": pa.schema(
+        [
+            ("service_date", pa.date32()),
+            ("feed", pa.string()),
+            ("polled_at", pa.timestamp("s", tz="UTC")),
+        ]
+    ),
+}
+
+
+def _window(service_date: date) -> tuple[datetime, datetime]:
+    start = datetime.combine(service_date, time(0), TZ)
+    end = datetime.combine(service_date + timedelta(days=1), time(WINDOW_END_HOUR_NEXT_DAY), TZ)
+    return start.astimezone(UTC), end.astimezone(UTC)
+
+
+def _polled_at(key: str) -> datetime:
+    return datetime.strptime(key.rsplit("/", 1)[1].removesuffix(".pb.gz"), "%Y%m%dT%H%M%SZ").replace(
+        tzinfo=UTC
+    )
+
+
+def list_raw_keys(s3, bucket: str, feed: str, service_date: date) -> list[str]:
+    start, end = _window(service_date)
+    keys = []
+    hour = start.replace(minute=0, second=0)
+    paginator = s3.get_paginator("list_objects_v2")
+    while hour < end:
+        prefix = f"raw/feed={feed}/dt={hour:%Y-%m-%d}/hour={hour:%H}/"
+        for page in paginator.paginate(Bucket=bucket, Prefix=prefix):
+            keys += [o["Key"] for o in page.get("Contents", []) if start <= _polled_at(o["Key"]) < end]
+        hour += timedelta(hours=1)
+    return sorted(keys)
+
+
+def _blobs(s3, bucket: str, keys: list[str]) -> Iterator[tuple[str, bytes]]:
+    for key in keys:
+        yield key, gzip.decompress(s3.get_object(Bucket=bucket, Key=key)["Body"].read())
+
+
+def _date_of(start_date: str | None, ts: int) -> date:
+    if start_date:
+        return datetime.strptime(start_date, "%Y%m%d").date()
+    return datetime.fromtimestamp(ts, TZ).date()
+
+
+def _write(rows: list[dict], name: str, out_dir: Path) -> Path:
+    path = out_dir / f"{name}.parquet"
+    pq.write_table(pa.Table.from_pylist(rows, schema=SCHEMAS[name]), path)
+    return path
+
+
+def _utc(ts: int) -> datetime:
+    return datetime.fromtimestamp(ts, UTC)
+
+
+def build_day(s3, bucket: str, service_date: date, out_dir: Path) -> dict[str, Path]:
+    vp_keys = list_raw_keys(s3, bucket, VP_FEED, service_date)
+    tu_keys = list_raw_keys(s3, bucket, TU_FEED, service_date)
+
+    pings = [p for _, blob in _blobs(s3, bucket, vp_keys) for p in parse_vehicle_positions(blob)]
+    pings = [p for p in pings if _date_of(p.start_date, p.ts) == service_date]
+    positions = [
+        {**asdict(p), "service_date": service_date, "stop_sequence": p.stop_sequence, "ts": _utc(p.ts)}
+        for p in {(p.vehicle_id, p.ts, p.trip_id): p for p in pings}.values()
+    ]
+    arrivals = [
+        {**asdict(a), "arrived_at": _utc(a.arrived_at)}
+        for a in infer_arrivals(pings)
+        if a.service_date == service_date
+    ]
+
+    latest: dict[str, dict] = {}
+    for _, blob in _blobs(s3, bucket, tu_keys):
+        for s in parse_trip_updates(blob):
+            if _date_of(s.start_date, s.ts) != service_date:
+                continue
+            row = latest.setdefault(
+                s.trip_id,
+                {
+                    "service_date": service_date,
+                    "trip_id": s.trip_id,
+                    "route_id": s.route_id,
+                    "ever_canceled": False,
+                    "last_relationship": s.schedule_relationship,
+                    "last_seen": _utc(s.ts),
+                },
+            )
+            row["ever_canceled"] |= s.schedule_relationship == "CANCELED"
+            if _utc(s.ts) >= row["last_seen"]:
+                row["last_relationship"], row["last_seen"] = s.schedule_relationship, _utc(s.ts)
+
+    polls = [
+        {"service_date": service_date, "feed": feed, "polled_at": _polled_at(k)}
+        for feed, keys in ((VP_FEED, vp_keys), (TU_FEED, tu_keys))
+        for k in keys
+        if _polled_at(k).astimezone(TZ).date() == service_date
+    ]
+
+    return {
+        "positions": _write(positions, "positions", out_dir),
+        "arrivals": _write(arrivals, "arrivals", out_dir),
+        "trip_statuses": _write(list(latest.values()), "trip_statuses", out_dir),
+        "polls": _write(polls, "polls", out_dir),
+    }
+
+
+def _static_versions(s3, bucket: str) -> list[str]:
+    resp = s3.list_objects_v2(Bucket=bucket, Prefix="static/version=", Delimiter="/")
+    return sorted(p["Prefix"].split("=", 1)[1].rstrip("/") for p in resp.get("CommonPrefixes", []))
+
+
+def main(argv: list[str] | None = None) -> None:
+    from google.cloud import bigquery
+
+    from transit import bq
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--date", type=date.fromisoformat, default=datetime.now(TZ).date() - timedelta(days=1)
+    )
+    args = parser.parse_args(argv)
+
+    bucket = os.environ["RAW_BUCKET"]
+    dataset = f"{os.environ['BQ_PROJECT']}.{os.environ.get('BQ_RAW_DATASET', 'raw')}"
+    s3, client = boto3.client("s3"), bigquery.Client(project=os.environ["BQ_PROJECT"])
+
+    for version in _static_versions(s3, bucket):
+        zip_bytes = s3.get_object(Bucket=bucket, Key=f"static/version={version}/gtfs.zip")["Body"].read()
+        if bq.load_static_version(client, dataset, zip_bytes, version):
+            print(f"loaded static version {version}")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, path in build_day(s3, bucket, args.date, Path(tmp)).items():
+            bq.load_partition(client, f"{dataset}.{name}", path, args.date)
+            print(f"loaded {name} for {args.date}: {pq.read_metadata(path).num_rows} rows")
+
+
+if __name__ == "__main__":
+    main()
