@@ -1,0 +1,38 @@
+[project]
+name = "transit"
+version = "0.1.0"
+description = "Ottawa transit reliability: collects live bus positions and measures how late buses run"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "boto3>=1.35",
+    "requests>=2.32",
+    "gtfs-realtime-bindings>=1.0.0",
+]
+
+[project.optional-dependencies]
+batch = [
+    "pyarrow>=17",
+    "google-cloud-bigquery>=3.25",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "moto[s3,ssm,cloudwatch]>=5",
+    "ruff>=0.6",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/transit"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "src"]
+
+[tool.ruff]
+line-length = 110
