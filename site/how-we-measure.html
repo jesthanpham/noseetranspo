@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How we measure · Is the bus late again?</title>
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <header>
+    <h1><a href="/">Is the bus late again?</a></h1>
+    <nav><a href="/how-we-measure.html">How we measure</a> · <a href="/findings/">Findings</a></nav>
+  </header>
+  <main class="prose">
+    <h2>How we measure</h2>
+    <p>The jokes are in the headlines. The numbers are measured.</p>
+
+    <h3>Where the data comes from</h3>
+    <p>Every minute, we save OC Transpo's public live feed of where each bus and train is. Once a day,
+      we compare where vehicles actually were with the published schedule.</p>
+
+    <h3>On time</h3>
+    <p>An arrival is <strong>on time</strong> if it's between 1 minute early and 5 minutes late.
+      We only count <em>timepoint</em> stops, the stops the schedule gives exact times for.</p>
+
+    <h3>Average minutes late</h3>
+    <p>The average lateness across all timepoint arrivals. Early arrivals count as 0 minutes late,
+      so an early bus can't cancel out a late one.</p>
+
+    <h3>When a bus "arrived"</h3>
+    <p>When the feed says a bus is stopped at a stop, we use the first minute it said so. If a bus went
+      past a stop without stopping, we use the first minute it reported being further along. That can
+      be up to a minute late, since we check once a minute.</p>
+
+    <h3>Ghost buses</h3>
+    <p>A <strong>ghost bus</strong> is a scheduled trip we never saw reach a stop that day, and that wasn't
+      announced as cancelled. It may have been a no-show, or it may have run with its tracker off.
+      Ghost buses are reported on their own and are not counted as on time or late.
+      Announced cancellations are counted separately.</p>
+
+    <h3>Missing data</h3>
+    <p>Sometimes our collector misses minutes. A day is marked <strong>incomplete</strong> if we missed
+      more than 30 minutes in total, or more than 10 minutes in a row during rush hour (7–9 a.m. or 3–6 p.m.).
+      Incomplete days still show, with a note, but they're left out of weekly rankings.</p>
+
+    <h3>The fine print</h3>
+    <p>This site is not affiliated with the City of Ottawa or OC Transpo. It uses OC Transpo's open data
+      under the City of Ottawa Open Data licence. Nothing here is an official statistic.</p>
+  </main>
+  <footer><p>Data: OC Transpo open data. Not affiliated with the City of Ottawa or OC Transpo. Updated daily.</p></footer>
+</body>
+</html>

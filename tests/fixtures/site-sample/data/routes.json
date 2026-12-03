@@ -1,0 +1,50 @@
+{
+ "95": {
+  "name": "95 Barrhaven",
+  "days": [
+   {
+    "service_date": "2026-12-05",
+    "avg_min_late": 6.0,
+    "pct_on_time": 0.5,
+    "arrivals": 600,
+    "complete": true
+   },
+   {
+    "service_date": "2026-12-04",
+    "avg_min_late": 6.0,
+    "pct_on_time": 0.5,
+    "arrivals": 600,
+    "complete": true
+   },
+   {
+    "service_date": "2026-12-03",
+    "avg_min_late": 6.0,
+    "pct_on_time": 0.5,
+    "arrivals": 600,
+    "complete": false
+   },
+   {
+    "service_date": "2026-12-02",
+    "avg_min_late": 6.0,
+    "pct_on_time": 0.5,
+    "arrivals": 600,
+    "complete": true
+   },
+   {
+    "service_date": "2026-12-01",
+    "avg_min_late": 6.0,
+    "pct_on_time": 0.5,
+    "arrivals": 600,
+    "complete": true
+   }
+  ],
+  "hours": [
+   {
+    "scheduled_hour": 8,
+    "avg_min_late": 9.0,
+    "pct_on_time": 0.3,
+    "arrivals": 80
+   }
+  ]
+ }
+}

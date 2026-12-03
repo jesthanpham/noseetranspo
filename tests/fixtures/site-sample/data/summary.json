@@ -1,0 +1,16 @@
+{
+ "latest": {
+  "service_date": "2026-12-05",
+  "arrivals": 900,
+  "avg_min_late": 2.345,
+  "pct_on_time": 0.7712,
+  "ghost_pct": 0.031,
+  "canceled_pct": 0.004,
+  "complete": true
+ },
+ "meta": {
+  "generated_at": "2026-12-06T00:00:00+00:00",
+  "days_collected": 3,
+  "uptime_pct": 0.9987
+ }
+}

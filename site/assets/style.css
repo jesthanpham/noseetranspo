@@ -1,0 +1,36 @@
+:root {
+  --bg: #fbfaf7; --ink: #1d1d1b; --muted: #6b6a66; --line: #e3e0d8;
+  --bad: #c0392b; --ok: #2e7d4f; --accent: #e8b931;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #161614; --ink: #f0eee8; --muted: #a29f97; --line: #34332f; --bad: #ff7a6b; --ok: #6fd49a; }
+}
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 960px; padding: 1.5rem; background: var(--bg); color: var(--ink); line-height: 1.5; }
+a { color: inherit; }
+header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .5rem;
+  border-bottom: 4px solid var(--accent); padding-bottom: .5rem; }
+header h1 { margin: 0; font-size: 1.4rem; letter-spacing: .02em; text-transform: uppercase; }
+header h1 a { text-decoration: none; }
+nav { color: var(--muted); }
+.headline { text-align: center; padding: 3rem 0 2rem; }
+.headline .lede { font-size: 1.25rem; margin: 0; color: var(--muted); }
+.headline .big { font-size: clamp(3rem, 12vw, 6.5rem); font-weight: 800; line-height: 1; margin: .25rem 0; font-variant-numeric: tabular-nums; }
+.headline .sub { font-size: 1.25rem; margin: .25rem 0; }
+.headline .note { color: var(--muted); font-size: .95rem; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; }
+@media (max-width: 700px) { .grid { grid-template-columns: 1fr; } }
+h2 { border-bottom: 1px solid var(--line); padding-bottom: .25rem; }
+h2 small { font-weight: 400; color: var(--muted); font-size: .8rem; }
+.shame, .otrain { padding-left: 1.5rem; }
+.shame li, .otrain li { padding: .2rem 0; font-variant-numeric: tabular-nums; }
+.otrain { list-style: none; padding: 0; }
+.late { color: var(--bad); font-weight: 700; }
+.empty { color: var(--muted); }
+select { font: inherit; padding: .4rem; min-width: 14rem; }
+table { border-collapse: collapse; width: 100%; margin-top: 1rem; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: .3rem .5rem; border-bottom: 1px solid var(--line); }
+footer { margin-top: 3rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .9rem; }
+.prose { max-width: 42rem; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }

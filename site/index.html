@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Is the bus late again?</title>
+  <meta name="description" content="How late Ottawa's buses and trains actually run, measured every minute from open data.">
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <header>
+    <h1>Is the bus late again?</h1>
+    <nav><a href="/how-we-measure.html">How we measure</a> · <a href="/findings/">Findings</a></nav>
+  </header>
+
+  <main>
+    <section id="headline" class="headline" aria-live="polite">
+      <p class="loading">Checking the buses…</p>
+    </section>
+
+    <div class="grid">
+      <section>
+        <h2>Hall of Shame <small id="shame-range"></small></h2>
+        <ol id="shame" class="shame"></ol>
+      </section>
+      <section>
+        <h2>O-Train <small>last 7 days</small></h2>
+        <ul id="otrain" class="otrain"></ul>
+      </section>
+    </div>
+
+    <section>
+      <h2>Look up your route</h2>
+      <label for="route-pick" class="sr-only">Route</label>
+      <select id="route-pick"><option value="">Pick a route…</option></select>
+      <div id="route-detail"></div>
+    </section>
+  </main>
+
+  <footer>
+    <p>Data: OC Transpo open data. Not affiliated with the City of Ottawa or OC Transpo. Updated daily.
+      <a href="/how-we-measure.html">How we measure →</a></p>
+    <p id="meta"></p>
+  </footer>
+  <script src="/assets/app.js" type="module"></script>
+</body>
+</html>
