@@ -1,13 +1,10 @@
 -- A day is incomplete if collector gaps add up to more than 30 minutes, or any single gap over
--- 10 minutes starts in rush hour (07:00-09:00 or 15:00-18:00 Ottawa time).
+-- 10 minutes overlaps rush hour (07:00-09:00 or 15:00-18:00 Ottawa time). Only fresh polls count.
 with gaps as (
     select
         service_date,
         sum(missed_minutes) as missed_minutes,
-        logical_or(
-            missed_minutes > 10
-            and (start_hour between 7 and 8 or start_hour between 15 and 17)
-        ) as rush_hour_gap
+        logical_or(missed_minutes > 10 and overlaps_rush_hour) as rush_hour_gap
     from {{ ref('int_collector_gaps') }}
     group by service_date
 ),
@@ -15,7 +12,7 @@ with gaps as (
 polls as (
     select service_date, count(*) as polls
     from {{ ref('stg_polls') }}
-    where feed = 'vehicle_positions'
+    where feed = 'vehicle_positions' and is_fresh
     group by service_date
 )
 

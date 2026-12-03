@@ -64,6 +64,12 @@ def load_static_version(client, dataset: str, zip_bytes: bytes, version: str) ->
     version was already loaded."""
     if version in loaded_versions(client, dataset):
         return False
+    # A load that failed halfway left some files appended: remove them so a retry can't duplicate rows.
+    for name in STATIC_FILES:
+        try:
+            client.query(f"delete from `{dataset}.static_{name}` where feed_version = '{version}'").result()
+        except NotFound:
+            pass
     with zipfile.ZipFile(io.BytesIO(zip_bytes)) as z:
         present = set(z.namelist())
         for name in STATIC_FILES:

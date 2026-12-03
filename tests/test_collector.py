@@ -6,12 +6,14 @@ import boto3
 import pytest
 from moto import mock_aws
 
+from tests.feedgen import vehicle_feed
 from transit import collector
 from transit.config import API_KEY_HEADER, API_KEY_PARAMETER, FeedConfig
 
 BUCKET = "raw-bucket"
 NOW = datetime(2026, 12, 4, 3, 7, 9, tzinfo=UTC)
 FEED = FeedConfig("vehicle_positions", "https://feeds.example/vp")
+VALID = vehicle_feed([])
 
 
 class FakeResponse:
@@ -54,11 +56,11 @@ def test_raw_key_is_partitioned_by_utc_date_and_hour():
 
 
 def test_successful_poll_writes_gzipped_body(aws):
-    session = FakeSession({FEED.url: FakeResponse(200, b"\x0a\x03abc")})
+    session = FakeSession({FEED.url: FakeResponse(200, VALID)})
     assert collector.poll_feed(FEED, "k", aws, BUCKET, NOW, session) is True
     (key,) = objects(aws)
     body = aws.get_object(Bucket=BUCKET, Key=key)["Body"].read()
-    assert gzip.decompress(body) == b"\x0a\x03abc"
+    assert gzip.decompress(body) == VALID
     assert session.calls == [(FEED.url, {API_KEY_HEADER: "k"}, 10)]
 
 
@@ -76,7 +78,7 @@ def test_handler_counts_and_survives_one_failed_feed(aws, monkeypatch):
     feeds = {"vehicle_positions": "https://f/vp", "trip_updates": "https://f/tu"}
     monkeypatch.setenv("FEEDS", json.dumps(feeds))
     monkeypatch.setenv("RAW_BUCKET", BUCKET)
-    session = FakeSession({"https://f/vp": FakeResponse(200, b"x"), "https://f/tu": FakeResponse(503, b"")})
+    session = FakeSession({"https://f/vp": FakeResponse(200, VALID), "https://f/tu": FakeResponse(503, b"")})
     monkeypatch.setattr(collector, "_session", session)
     collector._api_key_cache.clear()
 
@@ -85,3 +87,9 @@ def test_handler_counts_and_survives_one_failed_feed(aws, monkeypatch):
     metrics = boto3.client("cloudwatch").list_metrics(Namespace="Transit/Collector")["Metrics"]
     names = {(m["MetricName"], m["Dimensions"][0]["Value"]) for m in metrics}
     assert names == {("PollSucceeded", "vehicle_positions"), ("PollFailed", "trip_updates")}
+
+
+def test_non_protobuf_body_counts_as_failed_poll(aws):
+    session = FakeSession({FEED.url: FakeResponse(200, b"<html>Down for maintenance</html>")})
+    assert collector.poll_feed(FEED, "k", aws, BUCKET, NOW, session) is False
+    assert objects(aws) == []

@@ -16,10 +16,11 @@ from pathlib import Path
 import boto3
 import pyarrow as pa
 import pyarrow.parquet as pq
+from google.protobuf.message import DecodeError
 
 from transit.arrivals import infer_arrivals
 from transit.config import TZ
-from transit.parse import parse_trip_updates, parse_vehicle_positions
+from transit.parse import header_timestamp, parse_trip_updates, parse_vehicle_positions
 
 VP_FEED, TU_FEED = "vehicle_positions", "trip_updates"
 WINDOW_END_HOUR_NEXT_DAY = 6  # trips that started on the service date can run past midnight
@@ -70,6 +71,7 @@ SCHEMAS = {
             ("service_date", pa.date32()),
             ("feed", pa.string()),
             ("polled_at", pa.timestamp("s", tz="UTC")),
+            ("feed_ts", pa.timestamp("s", tz="UTC")),
         ]
     ),
 }
@@ -100,9 +102,16 @@ def list_raw_keys(s3, bucket: str, feed: str, service_date: date) -> list[str]:
     return sorted(keys)
 
 
-def _blobs(s3, bucket: str, keys: list[str]) -> Iterator[tuple[str, bytes]]:
+def _read(s3, bucket: str, keys: list[str], parser) -> Iterator[tuple[str, int | None, list]]:
+    """Yield (key, feed header time, records) per object. An object that won't decode is logged and
+    yields no records and no header time, so it counts as a missed poll instead of failing the day."""
     for key in keys:
-        yield key, gzip.decompress(s3.get_object(Bucket=bucket, Key=key)["Body"].read())
+        blob = gzip.decompress(s3.get_object(Bucket=bucket, Key=key)["Body"].read())
+        try:
+            yield key, header_timestamp(blob), parser(blob)
+        except DecodeError:
+            print(f"skipping undecodable object {key}")
+            yield key, None, []
 
 
 def _date_of(start_date: str | None, ts: int) -> date:
@@ -125,21 +134,30 @@ def build_day(s3, bucket: str, service_date: date, out_dir: Path) -> dict[str, P
     vp_keys = list_raw_keys(s3, bucket, VP_FEED, service_date)
     tu_keys = list_raw_keys(s3, bucket, TU_FEED, service_date)
 
-    pings = [p for _, blob in _blobs(s3, bucket, vp_keys) for p in parse_vehicle_positions(blob)]
+    feed_ts: dict[str, int | None] = {}
+    pings = []
+    for key, ts, records in _read(s3, bucket, vp_keys, parse_vehicle_positions):
+        feed_ts[key] = ts
+        pings += records
     pings = [p for p in pings if _date_of(p.start_date, p.ts) == service_date]
     positions = [
         {**asdict(p), "service_date": service_date, "stop_sequence": p.stop_sequence, "ts": _utc(p.ts)}
         for p in {(p.vehicle_id, p.ts, p.trip_id): p for p in pings}.values()
     ]
-    arrivals = [
-        {**asdict(a), "arrived_at": _utc(a.arrived_at)}
-        for a in infer_arrivals(pings)
-        if a.service_date == service_date
-    ]
+    # One arrival per trip and stop: a trip whose pings disagree on start_date is grouped twice.
+    earliest: dict[tuple[str, int], dict] = {}
+    for a in infer_arrivals(pings):
+        if a.service_date != service_date:
+            continue
+        key = (a.trip_id, a.stop_sequence)
+        if key not in earliest or a.arrived_at < earliest[key]["arrived_at"].timestamp():
+            earliest[key] = {**asdict(a), "arrived_at": _utc(a.arrived_at)}
+    arrivals = sorted(earliest.values(), key=lambda a: (a["trip_id"], a["stop_sequence"]))
 
     latest: dict[str, dict] = {}
-    for _, blob in _blobs(s3, bucket, tu_keys):
-        for s in parse_trip_updates(blob):
+    for key, ts, records in _read(s3, bucket, tu_keys, parse_trip_updates):
+        feed_ts[key] = ts
+        for s in records:
             if _date_of(s.start_date, s.ts) != service_date:
                 continue
             row = latest.setdefault(
@@ -158,7 +176,12 @@ def build_day(s3, bucket: str, service_date: date, out_dir: Path) -> dict[str, P
                 row["last_relationship"], row["last_seen"] = s.schedule_relationship, _utc(s.ts)
 
     polls = [
-        {"service_date": service_date, "feed": feed, "polled_at": _polled_at(k)}
+        {
+            "service_date": service_date,
+            "feed": feed,
+            "polled_at": _polled_at(k),
+            "feed_ts": _utc(feed_ts[k]) if feed_ts.get(k) else None,
+        }
         for feed, keys in ((VP_FEED, vp_keys), (TU_FEED, tu_keys))
         for k in keys
         if _polled_at(k).astimezone(TZ).date() == service_date
@@ -177,6 +200,18 @@ def _static_versions(s3, bucket: str) -> list[str]:
     return sorted(p["Prefix"].split("=", 1)[1].rstrip("/") for p in resp.get("CommonPrefixes", []))
 
 
+def load_new_static_versions(s3, bucket: str, client, dataset: str) -> list[str]:
+    """Load static schedule versions BigQuery doesn't have yet. Only those are downloaded."""
+    from transit import bq
+
+    loaded = bq.loaded_versions(client, dataset)
+    new = [v for v in _static_versions(s3, bucket) if v not in loaded]
+    for version in new:
+        zip_bytes = s3.get_object(Bucket=bucket, Key=f"static/version={version}/gtfs.zip")["Body"].read()
+        bq.load_static_version(client, dataset, zip_bytes, version)
+    return new
+
+
 def main(argv: list[str] | None = None) -> None:
     from google.cloud import bigquery
 
@@ -192,10 +227,8 @@ def main(argv: list[str] | None = None) -> None:
     dataset = f"{os.environ['BQ_PROJECT']}.{os.environ.get('BQ_RAW_DATASET', 'raw')}"
     s3, client = boto3.client("s3"), bigquery.Client(project=os.environ["BQ_PROJECT"])
 
-    for version in _static_versions(s3, bucket):
-        zip_bytes = s3.get_object(Bucket=bucket, Key=f"static/version={version}/gtfs.zip")["Body"].read()
-        if bq.load_static_version(client, dataset, zip_bytes, version):
-            print(f"loaded static version {version}")
+    for version in load_new_static_versions(s3, bucket, client, dataset):
+        print(f"loaded static version {version}")
 
     with tempfile.TemporaryDirectory() as tmp:
         for name, path in build_day(s3, bucket, args.date, Path(tmp)).items():

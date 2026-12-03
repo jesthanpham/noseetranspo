@@ -12,6 +12,8 @@ from datetime import UTC, datetime
 
 import boto3
 import requests
+from google.protobuf.message import DecodeError
+from google.transit import gtfs_realtime_pb2 as rt
 
 from transit.config import API_KEY_HEADER, API_KEY_PARAMETER, FeedConfig, load_feeds
 
@@ -39,8 +41,21 @@ def poll_feed(feed: FeedConfig, api_key: str, s3, bucket: str, now: datetime, se
     if resp.status_code != 200 or not resp.content:
         log.warning("poll failed feed=%s status=%s bytes=%d", feed.name, resp.status_code, len(resp.content))
         return False
+    if not is_gtfs_realtime(resp.content):
+        log.warning("poll failed feed=%s: body is not a GTFS-realtime feed", feed.name)
+        return False
     s3.put_object(Bucket=bucket, Key=raw_key(feed.name, now), Body=gzip.compress(resp.content))
     return True
+
+
+def is_gtfs_realtime(body: bytes) -> bool:
+    """A maintenance page or JSON error with status 200 must not be stored as a successful poll."""
+    feed = rt.FeedMessage()
+    try:
+        feed.ParseFromString(body)
+    except DecodeError:
+        return False
+    return bool(feed.header.gtfs_realtime_version)
 
 
 def _api_key(ssm) -> str:

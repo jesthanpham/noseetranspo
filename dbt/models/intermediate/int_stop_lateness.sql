@@ -7,12 +7,16 @@
     )
 }}
 
--- One row per observed arrival at a timepoint stop, compared with the schedule.
--- Incremental: each run rebuilds only the last `lookback_days` service days.
+-- One row per observed arrival at a timepoint stop (not the trip's first stop), compared with the
+-- schedule. Incremental: each run rebuilds the last `lookback_days` service days, or everything from
+-- `rebuild_from` (YYYY-MM-DD) when a past day was reloaded.
 with arrivals as (
     select * from {{ ref('stg_arrivals') }}
     {% if is_incremental() %}
-    where service_date >= date_sub(current_date('America/Toronto'), interval {{ var('lookback_days') }} day)
+    where service_date >= least(
+        date_sub(current_date('America/Toronto'), interval {{ var('lookback_days') }} day),
+        coalesce(safe_cast('{{ var("rebuild_from", "") }}' as date), current_date('America/Toronto'))
+    )
     {% endif %}
 ),
 
@@ -33,10 +37,12 @@ joined as (
         and s.trip_id = a.trip_id
         and s.stop_sequence = a.stop_sequence
         and s.stop_id = a.stop_id
+    where not s.is_origin
 )
 
 select
     *,
+    concat(cast(service_date as string), '|', trip_id, '|', cast(stop_sequence as string)) as lateness_key,
     -- Early arrivals count as 0 minutes late, so early buses can't cancel out late ones.
     greatest(lateness_s, 0) / 60.0 as late_min,
     lateness_s between {{ var('on_time_early_s') }} and {{ var('on_time_late_s') }} as on_time,

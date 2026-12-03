@@ -48,7 +48,7 @@ def run(monkeypatch, body):
 
 
 def test_first_run_stores_version(env, monkeypatch):
-    result = run(monkeypatch, b"zip-v1")
+    result = run(monkeypatch, gtfs_zip())
     assert result["changed"] is True
     assert zips(env) == [f"static/version={result['version']}/gtfs.zip"]
     latest = json.loads(env.get_object(Bucket=BUCKET, Key="static/latest.json")["Body"].read())
@@ -56,14 +56,32 @@ def test_first_run_stores_version(env, monkeypatch):
 
 
 def test_unchanged_zip_is_not_stored_again(env, monkeypatch):
-    first = run(monkeypatch, b"zip-v1")
-    second = run(monkeypatch, b"zip-v1")
+    first = run(monkeypatch, gtfs_zip())
+    second = run(monkeypatch, gtfs_zip())
     assert second == {"changed": False, "version": first["version"]}
     assert len(zips(env)) == 1
 
 
 def test_new_zip_creates_new_version(env, monkeypatch):
-    first = run(monkeypatch, b"zip-v1")
-    second = run(monkeypatch, b"zip-v2")
+    first = run(monkeypatch, gtfs_zip())
+    second = run(monkeypatch, gtfs_zip(files=("stop_times.txt", "trips.txt", "routes.txt")))
     assert second["changed"] is True and second["version"] != first["version"]
     assert len(zips(env)) == 2
+
+
+def gtfs_zip(files=("stop_times.txt", "trips.txt")):
+    import io
+    import zipfile
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for f in files:
+            z.writestr(f, "x\n")
+    return buf.getvalue()
+
+
+@pytest.mark.parametrize("body", [b"<html>error</html>", gtfs_zip(files=("readme.txt",))])
+def test_invalid_static_zip_is_rejected(env, monkeypatch, body):
+    with pytest.raises(ValueError):
+        run(monkeypatch, body)
+    assert zips(env) == []

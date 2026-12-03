@@ -5,8 +5,10 @@ version is stored whenever the zip's bytes change, and `static/latest.json` poin
 """
 
 import hashlib
+import io
 import json
 import os
+import zipfile
 from datetime import UTC, datetime
 
 import boto3
@@ -37,6 +39,11 @@ def snapshot_handler(event, context) -> dict:
         timeout=TIMEOUT_SECONDS,
     )
     resp.raise_for_status()
+    if not zipfile.is_zipfile(io.BytesIO(resp.content)):
+        raise ValueError("static GTFS download is not a zip file")
+    with zipfile.ZipFile(io.BytesIO(resp.content)) as z:
+        if "stop_times.txt" not in z.namelist():
+            raise ValueError("static GTFS zip has no stop_times.txt")
     sha = hashlib.sha256(resp.content).hexdigest()
 
     latest = _latest(s3, bucket)

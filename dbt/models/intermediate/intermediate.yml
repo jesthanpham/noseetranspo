@@ -18,6 +18,8 @@ models:
         data_tests: [unique, not_null]
   - name: int_stop_lateness
     columns:
+      - name: lateness_key
+        data_tests: [unique, not_null]
       - name: lateness_s
         data_tests: [not_null]
       - name: route_id

@@ -37,11 +37,11 @@ flowchart LR
 
 ## How we measure
 
-- **On time:** arrived between 1 minute early and 5 minutes late, at a timepoint stop (a stop with an exact scheduled time).
+- **On time:** arrived between 1 minute early and 5 minutes late, at a timepoint stop (a stop with an exact scheduled time). A trip's first stop isn't counted: buses wait there before leaving, so an "arrival" there would always look early.
 - **Average minutes late:** early arrivals count as 0, so early buses can't cancel out late ones.
 - **When a bus "arrived":** the first ping where the feed says the bus is `STOPPED_AT` the stop. If it never says so, the first ping after the bus moved past that stop (`method = passed`, up to one minute late).
-- **Ghost bus:** a scheduled trip with no observed arrival and no cancellation notice. Reported on its own, not counted as on time or late. Announced cancellations are counted separately.
-- **Incomplete day:** collector gaps total more than 30 minutes, or any single gap over 10 minutes starts in rush hour (7–9 a.m., 3–6 p.m.). Incomplete days are shown with a note and left out of weekly rankings.
+- **Ghost bus:** a scheduled trip with no observed arrival and no cancellation notice. Reported on its own, not counted as on time or late. Announced cancellations are counted separately. Both shares are published only for complete days where at least 80% of arrivals matched the schedule; otherwise a collector gap or a schedule mismatch would look like missing buses.
+- **Incomplete day:** collector gaps total more than 30 minutes, or any single gap over 10 minutes overlaps rush hour (7–9 a.m., 3–6 p.m.). A poll only counts if the feed itself was updated within 3 minutes, so a feed stuck on old data counts as a gap. Days with no polls at all still appear, as incomplete. Incomplete days are shown with a note and left out of weekly rankings.
 - **Service day:** a trip counts toward the day it started, even when it runs past midnight.
 
 The same text is on the site's "How we measure" page.
@@ -92,7 +92,8 @@ Numbers stay `[N]` until measured.
 ## Decisions and their reasons
 
 - **Raw responses are kept unchanged in S3.** A parsing bug can be fixed and every past day rebuilt (`dbt build --full-refresh` after reloading with `python -m transit.daily --date ...`).
-- **BigQuery partitions are loaded with `WRITE_TRUNCATE`.** Re-running a day replaces it; it never doubles it.
+- **BigQuery partitions are loaded with `WRITE_TRUNCATE`.** Re-running a day replaces it; it never doubles it. Rerunning the Daily pipeline workflow with a date also rebuilds the lateness model from that date (`--vars '{rebuild_from: YYYY-MM-DD}'`).
+- **Bad data never stops the pipeline.** A 200 response that isn't a GTFS-realtime feed counts as a failed poll and isn't stored; an object that won't decode is skipped and counted as a missed minute; a static download that isn't a GTFS zip is rejected.
 - **The daily window reads from midnight on the service date to 6 a.m. the next day**, then keeps only rows for that service date, so late-night trips aren't cut off.
 - **A trip counts as seen if it has at least one inferred arrival.** Positions are only kept in BigQuery for a recent window, so using them would make ghost-bus history inconsistent.
 - **The OC Transpo key lives in SSM Parameter Store** (free), set by hand, never in code or Terraform state history.

@@ -21,7 +21,8 @@
 
     <h3>On time</h3>
     <p>An arrival is <strong>on time</strong> if it's between 1 minute early and 5 minutes late.
-      We only count <em>timepoint</em> stops, the stops the schedule gives exact times for.</p>
+      We only count <em>timepoint</em> stops, the stops the schedule gives exact times for, and not a trip's first stop,
+      where buses wait before leaving.</p>
 
     <h3>Average minutes late</h3>
     <p>The average lateness across all timepoint arrivals. Early arrivals count as 0 minutes late,
@@ -36,11 +37,13 @@
     <p>A <strong>ghost bus</strong> is a scheduled trip we never saw reach a stop that day, and that wasn't
       announced as cancelled. It may have been a no-show, or it may have run with its tracker off.
       Ghost buses are reported on their own and are not counted as on time or late.
-      Announced cancellations are counted separately.</p>
+      Announced cancellations are counted separately. We only publish these numbers for days with complete data,
+      where most arrivals matched the schedule, so our own gaps don't show up as missing buses.</p>
 
     <h3>Missing data</h3>
     <p>Sometimes our collector misses minutes. A day is marked <strong>incomplete</strong> if we missed
       more than 30 minutes in total, or more than 10 minutes in a row during rush hour (7–9 a.m. or 3–6 p.m.).
+      If the feed stops updating, those minutes count as missed too.
       Incomplete days still show, with a note, but they're left out of weekly rankings.</p>
 
     <h3>The fine print</h3>

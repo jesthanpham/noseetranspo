@@ -4,7 +4,7 @@ name: Daily pipeline
 
 on:
   schedule:
-    - cron: "0 9 * * *" # 04:00 or 05:00 Ottawa, depending on daylight saving
+    - cron: "0 11 * * *" # 06:00 or 07:00 Ottawa: after the batch window closes at 06:00
   workflow_dispatch:
     inputs:
       date:
@@ -46,7 +46,12 @@ jobs:
 
       - name: dbt build (models + tests)
         working-directory: dbt
-        run: uvx --from 'dbt-core>=1.10' --with 'dbt-bigquery>=1.10' dbt build --profiles-dir .
+        # A reloaded past day must also rebuild the incremental lateness model from that day on.
+        run: |
+          uvx --from 'dbt-core>=1.10' --with 'dbt-bigquery>=1.10' \
+            dbt build --profiles-dir . ${DAY:+--vars "{rebuild_from: $DAY}"}
+        env:
+          DAY: ${{ inputs.date }}
 
       - name: Export site data
         run: uv run python -m transit.export --out site

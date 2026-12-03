@@ -183,3 +183,55 @@ def test_load_partition_can_expire_old_partitions(tmp_path):
 
 def test_positions_partitions_expire_but_arrivals_are_kept():
     assert daily.PARTITION_EXPIRY_DAYS == {"positions": 60}
+
+
+def test_undecodable_object_is_skipped_and_its_poll_is_not_fresh(s3, tmp_path):
+    t = utc(2026, 12, 4, 0, 0)
+    put(s3, "vehicle_positions", t, b"\xff\xff not protobuf")
+    t2 = utc(2026, 12, 4, 0, 1)
+    put(s3, "vehicle_positions", t2, vp(t2, 1, "a", "STOPPED_AT"))
+    paths = daily.build_day(s3, BUCKET, DAY, tmp_path)
+    polls = sorted(pq.read_table(paths["polls"]).to_pylist(), key=lambda p: p["polled_at"])
+    assert [p["feed_ts"] is None for p in polls] == [True, False]
+    assert pq.read_table(paths["arrivals"]).num_rows == 1
+
+
+def test_polls_record_the_feed_header_time(s3, tmp_path):
+    t = utc(2026, 12, 4, 0, 0)
+    put(s3, "vehicle_positions", t, vehicle_feed([], header_ts=int(t.timestamp()) - 600))
+    (poll,) = pq.read_table(daily.build_day(s3, BUCKET, DAY, tmp_path)["polls"]).to_pylist()
+    assert poll["feed_ts"] == utc(2026, 12, 3, 23, 50)
+
+
+def test_arrivals_are_unique_per_trip_and_stop(s3, tmp_path):
+    t = utc(2026, 12, 4, 0, 0)
+    put(s3, "vehicle_positions", t, vp(t, 1, "a", "STOPPED_AT", start="20261203"))
+    t2 = utc(2026, 12, 4, 0, 1)  # same trip, feed dropped start_date on this ping
+    put(s3, "vehicle_positions", t2, vp(t2, 1, "a", "STOPPED_AT", start=None))
+    arrivals = pq.read_table(daily.build_day(s3, BUCKET, DAY, tmp_path)["arrivals"]).to_pylist()
+    assert [(a["trip_id"], a["stop_sequence"], a["arrived_at"]) for a in arrivals] == [("t1", 1, t)]
+
+
+class RecordingClient(FakeClient):
+    def __init__(self, loaded=()):
+        super().__init__(loaded)
+        self.sql = []
+
+    def query(self, sql, job_config=None):
+        self.sql.append(sql)
+        return super().query(sql, job_config)
+
+
+def test_static_reload_deletes_partial_rows_first():
+    client = RecordingClient()
+    bq.load_static_version(client, "proj.raw", gtfs_zip(), "20261203-abcd1234")
+    deletes = [s for s in client.sql if s.startswith("delete")]
+    assert len(deletes) == len(bq.STATIC_FILES)
+    assert all("20261203-abcd1234" in s for s in deletes)
+
+
+def test_only_unloaded_static_versions_are_downloaded(s3):
+    for v in ("20261201-aaaaaaaa", "20261203-bbbbbbbb"):
+        s3.put_object(Bucket=BUCKET, Key=f"static/version={v}/gtfs.zip", Body=gtfs_zip())
+    client = RecordingClient(loaded={"20261201-aaaaaaaa"})
+    assert daily.load_new_static_versions(s3, BUCKET, client, "proj.raw") == ["20261203-bbbbbbbb"]

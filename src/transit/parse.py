@@ -34,6 +34,11 @@ def _feed(blob: bytes) -> rt.FeedMessage:
     return feed
 
 
+def header_timestamp(blob: bytes) -> int | None:
+    """When the feed itself says it was generated. A stale feed keeps returning an old time."""
+    return _feed(blob).header.timestamp or None
+
+
 def parse_vehicle_positions(blob: bytes) -> list[VehiclePing]:
     feed = _feed(blob)
     header_ts = feed.header.timestamp
