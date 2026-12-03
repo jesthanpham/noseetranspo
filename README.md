@@ -1,1 +1,104 @@
 # Is the bus late again?
+
+A public site that shows how late Ottawa's buses and O-Train lines actually run. A small AWS Lambda
+saves OC Transpo's live vehicle feed every minute. Once a day, a batch job compares where vehicles
+actually were with the published schedule, and the site shows the results.
+
+The jokes are in the headlines. The numbers are measured.
+
+> Not affiliated with the City of Ottawa or OC Transpo. Uses OC Transpo open data under the
+> City of Ottawa Open Data licence.
+
+## How it works
+
+```mermaid
+flowchart LR
+  A[EventBridge Scheduler<br/>every minute] --> B[Lambda: collector<br/>Python, Docker image]
+  B -->|raw protobuf, gzipped| C[(S3)]
+  D[Lambda: snapshot<br/>daily] -->|GTFS static versions| C
+  C --> E[GitHub Actions, daily<br/>python -m transit.daily]
+  E -->|Parquet partition loads| F[(BigQuery raw)]
+  F --> G[dbt build<br/>models + data-quality tests]
+  G --> H[(BigQuery analytics)]
+  H --> I[python -m transit.export]
+  I -->|JSON| J[Static site<br/>Cloudflare Pages]
+  B -.metrics.-> K[CloudWatch alarms → email]
+```
+
+| Part | Where | What it does |
+|---|---|---|
+| Collector | `src/transit/collector.py` | Polls each GTFS-realtime feed every minute and saves the raw response to S3. A failed poll writes nothing and counts as a `PollFailed` metric. |
+| Snapshot | `src/transit/snapshot.py` | Downloads the static schedule daily and keeps a new version whenever it changes, so each day is compared with the schedule in effect that day. |
+| Daily batch | `src/transit/daily.py`, `arrivals.py`, `bq.py` | Parses one service day of raw files, works out when each trip reached each stop, and loads date partitions into BigQuery. |
+| Models | `dbt/` | Lateness per stop arrival (incremental), ghost buses, collector completeness, the marts the site reads, and BigQuery cost tracking. |
+| Site | `site/`, `src/transit/export.py` | Plain HTML and JavaScript reading exported JSON. Shows "No data yet" until there is data. |
+| Infrastructure | `infra/aws`, `infra/gcp` | Terraform for every cloud resource, alarms and budgets included. |
+| CI/CD | `.github/workflows` | Lint, tests, dbt parse, Terraform validate and a Docker build on every PR; Lambda deploys and the daily run on `main`. |
+
+## How we measure
+
+- **On time:** arrived between 1 minute early and 5 minutes late, at a timepoint stop (a stop with an exact scheduled time).
+- **Average minutes late:** early arrivals count as 0, so early buses can't cancel out late ones.
+- **When a bus "arrived":** the first ping where the feed says the bus is `STOPPED_AT` the stop. If it never says so, the first ping after the bus moved past that stop (`method = passed`, up to one minute late).
+- **Ghost bus:** a scheduled trip with no observed arrival and no cancellation notice. Reported on its own, not counted as on time or late. Announced cancellations are counted separately.
+- **Incomplete day:** collector gaps total more than 30 minutes, or any single gap over 10 minutes starts in rush hour (7–9 a.m., 3–6 p.m.). Incomplete days are shown with a note and left out of weekly rankings.
+- **Service day:** a trip counts toward the day it started, even when it runs past midnight.
+
+The same text is on the site's "How we measure" page.
+
+## Running it locally
+
+```bash
+uv sync --all-extras
+uv run pytest
+```
+
+```bash
+cd dbt && BQ_PROJECT=any uvx --from 'dbt-core>=1.10' --with 'dbt-bigquery>=1.10' dbt parse --profiles-dir .
+```
+
+```bash
+python3 -m http.server 8765 --directory site
+```
+
+To preview the site with sample numbers, copy `tests/fixtures/site-sample/data` to `site/data` first.
+`site/data` is git-ignored and is never published with sample numbers.
+
+dbt runs through `uvx` in its own environment, because dbt-bigquery's protobuf pin conflicts with
+`gtfs-realtime-bindings`.
+
+## Setting it up
+
+See [docs/setup.md](docs/setup.md). The order matters: the collector goes live first, because
+every day it isn't running is history the site can never get back.
+
+## Cost
+
+Designed to cost cents a month: Lambda is inside its always-free allowance (about 43,000
+invocations a month per feed), S3 holds a few GB, and BigQuery stays inside its free 10 GB of
+storage and 1 TB of queries per month. Budgets on both clouds email at the first sign of spend.
+dbt's `pipeline_cost` model tracks BigQuery bytes billed per day.
+
+| Measured | Value |
+|---|---|
+| Monthly bill (AWS + Google Cloud) | [N] |
+| Collector uptime | [N]% |
+| Vehicle positions collected | [N] |
+| Data-quality tests | [N] |
+| Site visitors | [N] |
+
+Numbers stay `[N]` until measured.
+
+## Decisions and their reasons
+
+- **Raw responses are kept unchanged in S3.** A parsing bug can be fixed and every past day rebuilt (`dbt build --full-refresh` after reloading with `python -m transit.daily --date ...`).
+- **BigQuery partitions are loaded with `WRITE_TRUNCATE`.** Re-running a day replaces it; it never doubles it.
+- **The daily window reads from midnight on the service date to 6 a.m. the next day**, then keeps only rows for that service date, so late-night trips aren't cut off.
+- **A trip counts as seen if it has at least one inferred arrival.** Positions are only kept in BigQuery for a recent window, so using them would make ghost-bus history inconsistent.
+- **The OC Transpo key lives in SSM Parameter Store** (free), set by hand, never in code or Terraform state history.
+- **GitHub Actions uses OIDC** on both clouds. There are no long-lived keys in GitHub.
+- **No Airflow here.** A daily GitHub Actions schedule is enough for one job a day.
+
+## Incidents
+
+Outages and fixes are logged in [docs/incidents.md](docs/incidents.md).

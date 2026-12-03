@@ -15,11 +15,14 @@ from google.cloud import bigquery
 STATIC_FILES = ("routes", "trips", "stops", "stop_times", "calendar", "calendar_dates")
 
 
-def load_partition(client, table_id: str, path: Path, service_date: date) -> None:
+def load_partition(
+    client, table_id: str, path: Path, service_date: date, expire_after_days: int | None = None
+) -> None:
+    expiration_ms = expire_after_days * 24 * 3600 * 1000 if expire_after_days else None
     config = bigquery.LoadJobConfig(
         source_format=bigquery.SourceFormat.PARQUET,
         write_disposition=bigquery.WriteDisposition.WRITE_TRUNCATE,
-        time_partitioning=bigquery.TimePartitioning(field="service_date"),
+        time_partitioning=bigquery.TimePartitioning(field="service_date", expiration_ms=expiration_ms),
     )
     with open(path, "rb") as f:
         client.load_table_from_file(f, f"{table_id}${service_date:%Y%m%d}", job_config=config).result()

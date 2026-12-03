@@ -1,0 +1,7 @@
+alert_email     = "you@example.com"
+github_repo     = "your-github-user/ottawa-transit-reliability"
+feeds = {
+  vehicle_positions = "https://<from OC Transpo developer portal>"
+  trip_updates      = "https://<from OC Transpo developer portal>"
+}
+static_gtfs_url = "https://<from OC Transpo developer portal>"

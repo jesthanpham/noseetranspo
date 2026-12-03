@@ -24,6 +24,10 @@ from transit.parse import parse_trip_updates, parse_vehicle_positions
 VP_FEED, TU_FEED = "vehicle_positions", "trip_updates"
 WINDOW_END_HOUR_NEXT_DAY = 6  # trips that started on the service date can run past midnight
 
+# Raw positions are the bulk of the data. S3 keeps them forever; BigQuery keeps a recent window
+# so storage stays inside the free 10 GB. Arrivals, statuses and polls are small and kept.
+PARTITION_EXPIRY_DAYS = {"positions": 60}
+
 SCHEMAS = {
     "positions": pa.schema(
         [
@@ -195,7 +199,13 @@ def main(argv: list[str] | None = None) -> None:
 
     with tempfile.TemporaryDirectory() as tmp:
         for name, path in build_day(s3, bucket, args.date, Path(tmp)).items():
-            bq.load_partition(client, f"{dataset}.{name}", path, args.date)
+            bq.load_partition(
+                client,
+                f"{dataset}.{name}",
+                path,
+                args.date,
+                expire_after_days=PARTITION_EXPIRY_DAYS.get(name),
+            )
             print(f"loaded {name} for {args.date}: {pq.read_metadata(path).num_rows} rows")
 
 

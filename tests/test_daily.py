@@ -165,3 +165,21 @@ def test_load_static_version_skips_loaded_version():
     client = FakeClient(loaded={"20261203-abcd1234"})
     assert bq.load_static_version(client, "proj.raw", gtfs_zip(), "20261203-abcd1234") is False
     assert client.loads == []
+
+
+def test_load_partition_can_expire_old_partitions(tmp_path):
+    path = tmp_path / "p.parquet"
+    path.write_bytes(b"PAR1data")
+    seen = {}
+
+    class Client(FakeClient):
+        def load_table_from_file(self, f, destination, job_config):
+            seen["expiration_ms"] = job_config.time_partitioning.expiration_ms
+            return FakeJob()
+
+    bq.load_partition(Client(), "proj.raw.positions", path, DAY, expire_after_days=60)
+    assert seen["expiration_ms"] == 60 * 24 * 3600 * 1000
+
+
+def test_positions_partitions_expire_but_arrivals_are_kept():
+    assert daily.PARTITION_EXPIRY_DAYS == {"positions": 60}
