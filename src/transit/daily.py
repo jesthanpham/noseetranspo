@@ -237,8 +237,13 @@ def build_day(s3, bucket: str, service_date: date, out_dir: Path) -> dict[str, P
 
 
 def _static_versions(s3, bucket: str) -> list[str]:
-    resp = s3.list_objects_v2(Bucket=bucket, Prefix="static/version=", Delimiter="/")
-    return sorted(p["Prefix"].split("=", 1)[1].rstrip("/") for p in resp.get("CommonPrefixes", []))
+    # Paginated: one listing call stops at 1,000 versions, and the newest would silently go missing.
+    pages = s3.get_paginator("list_objects_v2").paginate(
+        Bucket=bucket, Prefix="static/version=", Delimiter="/"
+    )
+    return sorted(
+        p["Prefix"].split("=", 1)[1].rstrip("/") for page in pages for p in page.get("CommonPrefixes", [])
+    )
 
 
 def load_new_static_versions(s3, bucket: str, client, dataset: str) -> list[str]:
