@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 
 import boto3
 import requests
+from botocore.exceptions import BotoCoreError, ClientError
 from google.protobuf.message import DecodeError
 from google.transit import gtfs_realtime_pb2 as rt
 
@@ -44,7 +45,11 @@ def poll_feed(feed: FeedConfig, api_key: str, s3, bucket: str, now: datetime, se
     if not is_gtfs_realtime(resp.content):
         log.warning("poll failed feed=%s: body is not a GTFS-realtime feed", feed.name)
         return False
-    s3.put_object(Bucket=bucket, Key=raw_key(feed.name, now), Body=gzip.compress(resp.content))
+    try:
+        s3.put_object(Bucket=bucket, Key=raw_key(feed.name, now), Body=gzip.compress(resp.content))
+    except (BotoCoreError, ClientError) as e:  # the poll worked but nothing was saved: still a miss
+        log.warning("poll failed feed=%s: S3 write failed: %s", feed.name, e)
+        return False
     return True
 
 

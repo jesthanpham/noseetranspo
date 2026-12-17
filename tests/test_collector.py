@@ -110,3 +110,23 @@ def test_new_key_is_picked_up_after_every_feed_fails(aws, monkeypatch):
     monkeypatch.setattr(collector, "_session", session)
     assert collector.handler({}, None) == {"ok": 1, "failed": 0}
     assert session.calls[0][1] == {API_KEY_HEADER: "new"}
+
+
+def test_s3_write_failure_is_a_failed_poll_not_a_crash(aws, monkeypatch):
+    # If saving to S3 fails (here: the bucket is gone), every feed is still polled and every
+    # result still reported as a metric, instead of the run crashing before metrics are sent.
+    boto3.client("ssm").put_parameter(Name=API_KEY_PARAMETER, Value="k", Type="SecureString")
+    feeds = {"vehicle_positions": "https://f/vp", "trip_updates": "https://f/tu"}
+    monkeypatch.setenv("FEEDS", json.dumps(feeds))
+    monkeypatch.setenv("RAW_BUCKET", "missing-bucket")
+    session = FakeSession({url: FakeResponse(200, VALID) for url in feeds.values()})
+    monkeypatch.setattr(collector, "_session", session)
+    collector._api_key_cache.clear()
+
+    assert collector.handler({}, None) == {"ok": 0, "failed": 2}
+    assert len(session.calls) == 2
+    metrics = boto3.client("cloudwatch").list_metrics(Namespace="Transit/Collector")["Metrics"]
+    assert {(m["MetricName"], m["Dimensions"][0]["Value"]) for m in metrics} == {
+        ("PollFailed", "vehicle_positions"),
+        ("PollFailed", "trip_updates"),
+    }
