@@ -1,7 +1,8 @@
 alert_email     = "you@example.com"
 github_repo     = "your-github-user/ottawa-transit-reliability"
 feeds = {
-  vehicle_positions = "https://<from OC Transpo developer portal>"
-  trip_updates      = "https://<from OC Transpo developer portal>"
+  vehicle_positions = "https://nextrip-public-api.azure-api.net/octranspo/gtfs-rt-vp/beta/v1/VehiclePositions"
+  trip_updates      = "https://nextrip-public-api.azure-api.net/octranspo/gtfs-rt-tp/beta/v1/TripUpdates"
 }
-static_gtfs_url = "https://<from OC Transpo developer portal>"
+# OC Transpo asks for this once a day, between midnight and 2 a.m. Eastern. No key needed.
+static_gtfs_url = "https://oct-gtfs-emasagcnfmcgeham.z01.azurefd.net/public-access/GTFSExport.zip"

@@ -42,7 +42,7 @@ resource "aws_scheduler_schedule" "collector" {
 
 resource "aws_scheduler_schedule" "snapshot" {
   name                         = "${var.project}-snapshot-daily"
-  schedule_expression          = "cron(0 3 * * ? *)"
+  schedule_expression          = "cron(30 1 * * ? *)" # OC Transpo asks for downloads between midnight and 2 a.m.
   schedule_expression_timezone = "America/Toronto"
   flexible_time_window {
     mode = "OFF"
