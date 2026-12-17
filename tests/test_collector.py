@@ -93,3 +93,20 @@ def test_non_protobuf_body_counts_as_failed_poll(aws):
     session = FakeSession({FEED.url: FakeResponse(200, b"<html>Down for maintenance</html>")})
     assert collector.poll_feed(FEED, "k", aws, BUCKET, NOW, session) is False
     assert objects(aws) == []
+
+
+def test_new_key_is_picked_up_after_every_feed_fails(aws, monkeypatch):
+    # A warm Lambda caches the key. After a key change, polls fail until the cache is dropped.
+    ssm = boto3.client("ssm")
+    ssm.put_parameter(Name=API_KEY_PARAMETER, Value="old", Type="SecureString")
+    monkeypatch.setenv("FEEDS", json.dumps({"vehicle_positions": "https://f/vp"}))
+    monkeypatch.setenv("RAW_BUCKET", BUCKET)
+    collector._api_key_cache.clear()
+    monkeypatch.setattr(collector, "_session", FakeSession({"https://f/vp": FakeResponse(401, b"denied")}))
+    assert collector.handler({}, None) == {"ok": 0, "failed": 1}
+
+    ssm.put_parameter(Name=API_KEY_PARAMETER, Value="new", Type="SecureString", Overwrite=True)
+    session = FakeSession({"https://f/vp": FakeResponse(200, VALID)})
+    monkeypatch.setattr(collector, "_session", session)
+    assert collector.handler({}, None) == {"ok": 1, "failed": 0}
+    assert session.calls[0][1] == {API_KEY_HEADER: "new"}

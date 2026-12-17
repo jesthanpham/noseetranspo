@@ -86,4 +86,6 @@ def handler(event, context) -> dict:
         ],
     )
     ok = sum(results.values())
+    if not ok:
+        _api_key_cache.clear()  # if the key was changed, the next run reads the new one
     return {"ok": ok, "failed": len(results) - ok}
