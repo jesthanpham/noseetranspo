@@ -89,6 +89,35 @@ def test_backwards_jitter_is_ignored():
     assert times(run(jittery))["c"] == T0 + 150
 
 
+def test_lone_jump_ahead_does_not_hide_the_genuine_pings_after_it():
+    pings = [
+        ping(T0, 400),
+        ping(T0 + 60, 800),
+        ping(T0 + 120, 2000),  # bogus: on the road and within the speed limit, but too far ahead
+        ping(T0 + 180, 1200),
+        ping(T0 + 240, 1600),
+        ping(T0 + 300, 2000),
+    ]
+    arrivals = run(pings)
+    # b at 500 m: 100 of 400 m between T0 and T0+60; c at 1500 m: 300 of 400 m between T0+180 and T0+240
+    assert times(arrivals) == {"b": T0 + 15, "c": T0 + 225}
+    assert [a.arrived_at for a in sorted(arrivals, key=lambda a: a.stop_sequence)] == sorted(
+        a.arrived_at for a in arrivals
+    )
+
+
+def test_genuine_fast_ping_is_kept():
+    pings = [
+        ping(T0, 400),
+        ping(T0 + 60, 800),
+        ping(T0 + 120, 2000),  # a real 20 m/s stretch: the pings after it agree
+        ping(T0 + 180, 2400),
+        ping(T0 + 240, 2800),
+    ]
+    # c at 1500 m: 700 of 1200 m between T0+60 and T0+120
+    assert times(run(pings)) == {"b": T0 + 15, "c": T0 + 95}
+
+
 def test_loop_shape_does_not_snap_to_the_wrong_leg():
     # Up a road, 20 m across, and straight back down the same road. A ping on the way out that
     # drifts 18 m east is closer to the way back (2 m) than to the way out (18 m).

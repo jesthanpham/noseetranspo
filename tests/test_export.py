@@ -42,9 +42,7 @@ ROWS = {
             "to_date": date(2026, 12, 5),
         },
     ],
-    "otrain_daily": [
-        {"route_short_name": "1", "pct_on_time": 0.9, "avg_min_late": 0.4, "arrivals": 300}
-    ],
+    "otrain_daily": [{"route_short_name": "1", "pct_on_time": 0.9, "avg_min_late": 0.4, "arrivals": 300}],
     "route_daily": [
         {
             "route_short_name": "95",
@@ -57,7 +55,13 @@ ROWS = {
         },
     ],
     "route_hour": [
-        {"route_short_name": "95", "scheduled_hour": 8, "avg_min_late": 9.0, "pct_on_time": 0.3, "arrivals": 80}
+        {
+            "route_short_name": "95",
+            "scheduled_hour": 8,
+            "avg_min_late": 9.0,
+            "pct_on_time": 0.3,
+            "arrivals": 80,
+        }
     ],
 }
 

@@ -48,26 +48,41 @@ def _service_date(start_date: str | None, first_ts: int) -> date:
     return datetime.fromtimestamp(first_ts, TZ).date()
 
 
+def _fit(shape, p: VehiclePing, anchor: tuple[int, float] | None):
+    """Where the ping sits on the shape, judged against an earlier track point (None: anywhere)."""
+    if anchor is None:
+        found = shape.candidates(p.lat, p.lon, 0.0, shape.length_m)
+    else:
+        anchor_ts, anchor_d = anchor
+        hi = anchor_d + MAX_SPEED_MPS * (p.ts - anchor_ts) + FORWARD_SLACK_M
+        found = shape.candidates(p.lat, p.lon, anchor_d - MAX_BACKWARD_M, hi)
+    best = min(found, key=lambda c: c.off_m, default=None)
+    if best:
+        # Legs that fit about equally well (a loop's start and end, a road used both ways):
+        # take the earliest, so the bus is never placed further along than it has gone.
+        best = min((c for c in found if c.off_m <= best.off_m + LEG_TIE_M), key=lambda c: c.along_m)
+    if best is None or best.off_m > MAX_OFF_SHAPE_M:
+        return None
+    return best
+
+
 def _track(pings: list[VehiclePing], geom: TripGeometry) -> list[tuple[int, float]]:
     """(timestamp, metres along the shape) for each usable ping, in time order, never decreasing."""
     shape, track = geom.shape, []
     for p in pings:
-        if not track:
-            found = shape.candidates(p.lat, p.lon, 0.0, shape.length_m)
-        else:
-            prev_ts, prev_d = track[-1]
-            hi = prev_d + MAX_SPEED_MPS * (p.ts - prev_ts) + FORWARD_SLACK_M
-            found = shape.candidates(p.lat, p.lon, prev_d - MAX_BACKWARD_M, hi)
-        best = min(found, key=lambda c: c.off_m, default=None)
-        if best:
-            # Legs that fit about equally well (a loop's start and end, a road used both ways):
-            # take the earliest, so the bus is never placed further along than it has gone.
-            best = min((c for c in found if c.off_m <= best.off_m + LEG_TIE_M), key=lambda c: c.along_m)
-        if best is None or best.off_m > MAX_OFF_SHAPE_M:
-            continue
-        if track and best.along_m < track[-1][1]:
+        best = _fit(shape, p, track[-1] if track else None)
+        if best is not None and track and best.along_m < track[-1][1]:
             continue  # backwards jitter
-        track.append((p.ts, best.along_m))
+        if best is None and len(track) >= 2:
+            # Not reachable from the last point. If it fits the point before that, and is well behind
+            # the last one, the last was a lone jump ahead: drop it and keep this ping.
+            earlier = _fit(shape, p, track[-2])
+            if earlier is not None and earlier.along_m < track[-1][1] - MAX_BACKWARD_M:
+                track.pop()
+                track.append((p.ts, earlier.along_m))
+            continue
+        if best is not None:
+            track.append((p.ts, best.along_m))
     return track
 
 
