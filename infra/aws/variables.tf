@@ -24,8 +24,8 @@ variable "github_oidc_sub_prefix" {
     do): repo:OWNER@OWNER_ID/NAME@REPO_ID. See: gh api repos/OWNER/NAME/actions/oidc/customization/sub.
     Empty means the older repo:OWNER/NAME form.
   EOT
-  type    = string
-  default = ""
+  type        = string
+  default     = ""
 }
 
 variable "feeds" {
