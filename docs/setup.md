@@ -88,3 +88,5 @@ terraform apply
 The day after collection starts, run the **Daily pipeline** workflow by hand (Actions → Daily
 pipeline → Run workflow) and check that `dbt build` passes. Expect the first real SQL errors here:
 the dbt models have only been parsed, never run against BigQuery.
+
+Every workflow can also be started by hand from the Actions tab (Run workflow).
