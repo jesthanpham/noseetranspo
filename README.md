@@ -23,7 +23,7 @@ flowchart LR
   F --> G[dbt build<br/>models + data-quality tests]
   G --> H[(BigQuery analytics)]
   H --> I[python -m transit.export]
-  I -->|JSON| J[Static site<br/>Cloudflare Pages]
+  I -->|JSON| J[Static site<br/>Cloudflare Workers]
   B -.metrics.-> K[CloudWatch alarms → email]
 ```
 

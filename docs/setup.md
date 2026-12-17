@@ -73,13 +73,13 @@ terraform apply
 1. Create the repo and push `main`.
 2. Repository variables (Settings → Secrets and variables → Actions → Variables):
    `AWS_ROLE_ARN`, `ECR_REPOSITORY_URL`, `RAW_BUCKET` (Terraform outputs), `BQ_PROJECT`,
-   `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_SERVICE_ACCOUNT` (Terraform outputs), `CF_PAGES_PROJECT`,
+   `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_SERVICE_ACCOUNT` (Terraform outputs),
    `CLOUDFLARE_ACCOUNT_ID`, and finally `PIPELINE_ENABLED = true`.
-3. Repository secret: `CLOUDFLARE_API_TOKEN` (a token with Cloudflare Pages edit permission only).
+3. Repository secret: `CLOUDFLARE_API_TOKEN` (the "Edit Cloudflare Workers" template, scoped to your account).
 
-## 7. Cloudflare Pages and the domain
+## 7. Cloudflare and the domain
 
-1. Create a Pages project (direct upload) named like `CF_PAGES_PROJECT`.
+1. Nothing to create: the daily workflow runs `wrangler deploy`, which creates the `noseetranspo` Worker (static files, see `wrangler.jsonc`) on first publish.
 2. Turn on Web Analytics for it (free, no cookies). That's the visitor count.
 3. Buy the `.ca` domain (no "OC Transpo" in the name) and add it as a custom domain.
 
