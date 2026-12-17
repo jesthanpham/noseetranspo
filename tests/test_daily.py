@@ -297,3 +297,11 @@ def test_only_unloaded_static_versions_are_downloaded(s3):
         s3.put_object(Bucket=BUCKET, Key=f"static/version={v}/gtfs.zip", Body=gtfs_zip())
     client = RecordingClient(loaded={"20261201-aaaaaaaa"})
     assert daily.load_new_static_versions(s3, BUCKET, client, "proj.raw") == ["20261203-bbbbbbbb"]
+
+
+def test_static_versions_are_listed_past_one_page(s3):
+    # S3 returns at most 1,000 prefixes per call; the newest versions sort last and must not be cut.
+    versions = [f"2026{i:04d}-aaaaaaaa" for i in range(1001)]
+    for v in versions:
+        s3.put_object(Bucket=BUCKET, Key=f"static/version={v}/gtfs.zip", Body=b"")
+    assert daily._static_versions(s3, BUCKET) == versions
