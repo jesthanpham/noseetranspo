@@ -55,7 +55,7 @@ data "aws_iam_policy_document" "github" {
   }
   statement {
     sid       = "UpdateLambdas"
-    actions   = ["lambda:UpdateFunctionCode", "lambda:GetFunction"]
+    actions   = ["lambda:UpdateFunctionCode", "lambda:GetFunction", "lambda:GetFunctionConfiguration"]
     resources = [aws_lambda_function.collector.arn, aws_lambda_function.snapshot.arn]
   }
 }
