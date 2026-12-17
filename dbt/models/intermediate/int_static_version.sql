@@ -12,17 +12,21 @@ coverage as (
     select feed_version, service_date, service_date from {{ ref('stg_calendar_dates') }} where exception_type = 1
 ),
 
+-- Which service dates each version's calendar covers. A plain join: BigQuery can't run this as a
+-- correlated EXISTS subquery.
+covered as (
+    select distinct c.feed_version, d.service_date
+    from {{ ref('int_service_dates') }} as d
+    inner join coverage as c on d.service_date between c.from_date and c.to_date
+),
+
 covering as (
     select
-        d.service_date,
+        cv.service_date,
         array_agg(v.feed_version order by v.fetched_date desc, v.feed_version desc limit 1)[offset(0)] as feed_version
-    from {{ ref('int_service_dates') }} as d
-    inner join versions as v on v.fetched_date <= d.service_date
-    where exists (
-        select 1 from coverage as c
-        where c.feed_version = v.feed_version and d.service_date between c.from_date and c.to_date
-    )
-    group by d.service_date
+    from covered as cv
+    inner join versions as v on v.feed_version = cv.feed_version and v.fetched_date <= cv.service_date
+    group by cv.service_date
 ),
 
 fetched_before as (
