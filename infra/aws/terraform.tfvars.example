@@ -6,3 +6,6 @@ feeds = {
 }
 # OC Transpo asks for this once a day, between midnight and 2 a.m. Eastern. No key needed.
 static_gtfs_url = "https://oct-gtfs-emasagcnfmcgeham.z01.azurefd.net/public-access/GTFSExport.zip"
+# New GitHub repos put immutable ids in the OIDC subject. Get yours with:
+# gh api repos/OWNER/NAME/actions/oidc/customization/sub  (sub_claim_prefix)
+# github_oidc_sub_prefix = "repo:OWNER@OWNER_ID/NAME@REPO_ID"
