@@ -7,11 +7,11 @@ with last_days as (
 )
 
 select
-    route_id,
+    route_short_name,
     scheduled_hour,
     count(*) as arrivals,
     avg(late_min) as avg_min_late,
     safe_divide(countif(on_time), count(*)) as pct_on_time
 from {{ ref('int_stop_lateness') }}
 where service_date in (select service_date from last_days)
-group by route_id, scheduled_hour
+group by route_short_name, scheduled_hour

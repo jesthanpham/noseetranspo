@@ -9,8 +9,6 @@ target-path: target
 clean-targets: [target, dbt_packages]
 
 vars:
-  # Confirm against the real static GTFS routes once the API key exists.
-  otrain_route_ids: ["1", "2", "4"]
   # How many past service days each incremental run rebuilds (late or reprocessed data).
   lookback_days: 3
   # On-time window, in seconds relative to the schedule: 1 min early to 5 min late.

@@ -1,53 +1,148 @@
+import math
 from datetime import date
 
-from transit.arrivals import Arrival, infer_arrivals
-from transit.parse import VehiclePing
+from transit.arrivals import MAX_GAP_S, Arrival, infer_arrivals
+from transit.geometry import Shape, TripGeometry
 
 T0 = 1796342400  # 2026-12-04 00:00 UTC = 2026-12-03 19:00 Ottawa
+M_PER_DEG = 6371008.8 * math.pi / 180  # metres per degree of latitude in our projection
+LAT0, LON0 = 45.4, -75.7
+COS = math.cos(math.radians(LAT0))
 
 
-def ping(ts, seq, stop, status="IN_TRANSIT_TO", trip="t1", start="20261203", vehicle="v1"):
-    return VehiclePing(vehicle, trip, "95", start, stop, seq, status, 45.4, -75.7, ts)
+def at(north_m, east_m=0.0):
+    return LAT0 + north_m / M_PER_DEG, LON0 + east_m / (M_PER_DEG * COS)
 
 
-def test_stopped_at_uses_earliest_ping():
-    pings = [ping(T0, 1, "a", "STOPPED_AT"), ping(T0 + 30, 1, "a", "STOPPED_AT"), ping(T0 + 60, 2, "b")]
-    assert infer_arrivals(pings) == [Arrival(date(2026, 12, 3), "t1", "95", "a", 1, T0, "stopped")]
+def line_shape(*pts_m):
+    return Shape.from_latlon([at(n, e) for n, e in pts_m])
+
+
+def geometry(shape, stops):
+    """stops: (sequence, stop_id, distance_m along the shape)."""
+    return TripGeometry(shape=shape, stops=list(stops))
+
+
+STRAIGHT = geometry(
+    line_shape((0, 0), (3000, 0)),
+    [(1, "a", 0.0), (2, "b", 500.0), (3, "c", 1500.0), (4, "d", 2900.0)],
+)
+
+
+def ping(ts, north_m, east_m=0.0, trip="t1", start="20261203", vehicle="v1"):
+    from transit.parse import VehiclePing
+
+    lat, lon = at(north_m, east_m)
+    return VehiclePing(vehicle, trip, "95", start, None, None, "IN_TRANSIT_TO", lat, lon, ts)
+
+
+def run(pings, geom=STRAIGHT):
+    return infer_arrivals(pings, {"t1": geom})
+
+
+def times(arrivals):
+    return {a.stop_id: a.arrived_at for a in arrivals}
+
+
+def test_interpolates_time_between_bracketing_pings():
+    pings = [
+        ping(T0, 100),
+        ping(T0 + 60, 400),
+        ping(T0 + 120, 1000),
+        ping(T0 + 180, 2000),
+        ping(T0 + 240, 3000),
+    ]
+    arrivals = run(pings)
+    # b at 500 m: 100 m into the 600 m leg between T0+60 and T0+120
+    # c at 1500 m: halfway along the 1000 m leg between T0+120 and T0+180
+    # d at 2900 m: 900 of 1000 m between T0+180 and T0+240
+    assert times(arrivals) == {"b": T0 + 70, "c": T0 + 150, "d": T0 + 234}
+    assert arrivals[0] == Arrival(date(2026, 12, 3), "t1", "95", "b", 2, T0 + 70, "interpolated")
+
+
+def test_stops_before_first_ping_and_after_last_ping_get_nothing():
+    pings = [ping(T0, 600), ping(T0 + 60, 1000)]
+    assert run(pings) == []
+
+
+def test_stop_inside_a_long_gap_gets_no_arrival():
+    pings = [ping(T0, 100), ping(T0 + 60, 400), ping(T0 + 60 + MAX_GAP_S + 1, 1000), ping(T0 + 400, 2000)]
+    assert "b" not in times(run(pings))  # 500 m is inside the over-long gap
+    assert "c" in times(run(pings))  # the following leg is short enough
+
+
+def test_gap_of_exactly_the_limit_is_allowed():
+    pings = [ping(T0, 100), ping(T0 + MAX_GAP_S, 900)]
+    assert times(run(pings)) == {"b": T0 + MAX_GAP_S // 2}
+
+
+def test_ping_far_from_the_shape_is_dropped():
+    clean = [ping(T0, 100), ping(T0 + 60, 400), ping(T0 + 120, 1000), ping(T0 + 180, 2000)]
+    noisy = [*clean, ping(T0 + 90, 700, east_m=500)]  # 500 m off the road
+    assert run(noisy) == run(clean)
+
+
+def test_backwards_jitter_is_ignored():
+    clean = [ping(T0, 100), ping(T0 + 60, 400), ping(T0 + 120, 1000), ping(T0 + 180, 2000)]
+    jittery = [*clean[:3], ping(T0 + 150, 950), clean[3]]
+    assert run(jittery) == run(clean)
+    assert times(run(jittery))["c"] == T0 + 150
+
+
+def test_loop_shape_does_not_snap_to_the_wrong_leg():
+    # Up a road, 20 m across, and straight back down the same road. A ping on the way out that
+    # drifts 18 m east is closer to the way back (2 m) than to the way out (18 m).
+    shape = line_shape((0, 0), (2000, 0), (2000, 20), (0, 20))
+    geom = geometry(shape, [(1, "a", 0.0), (2, "b", 1500.0), (3, "c", 2520.0), (4, "d", 3900.0)])
+    pings = [
+        ping(T0, 1000, 0),
+        ping(T0 + 60, 1400, 0),
+        ping(T0 + 120, 1600, 18),  # naive nearest point: the return leg, 2520 m + along the shape
+        ping(T0 + 180, 2000, 10),  # round the top of the loop (2010 m)
+        ping(T0 + 240, 1500, 20),  # now genuinely on the way back (2520 m)
+        ping(T0 + 300, 100, 20),  # 3920 m
+    ]
+    got = times(infer_arrivals(pings, {"t1": geom}))
+    assert got["b"] == T0 + 90  # 1500 m: halfway between 1400 m (T0+60) and 1600 m (T0+120)
+    assert got["c"] == T0 + 240  # the way-back stop is found on the way back
+    assert got["d"] == T0 + 299  # 3900 m: 1380 of 1400 m along the last leg
+
+
+def test_start_date_decides_service_date():
+    (a, *_) = run(
+        [ping(T0 + 6 * 3600, 400, start="20261203"), ping(T0 + 6 * 3600 + 60, 600, start="20261203")]
+    )
+    assert a.service_date == date(2026, 12, 3)  # 01:00 Dec 4 Ottawa, still the Dec 3 trip
+
+
+def test_missing_start_date_uses_ottawa_local_date_of_first_ping():
+    (a, *_) = run([ping(T0, 400, start=None), ping(T0 + 60, 600, start=None)])
+    assert a.service_date == date(2026, 12, 3)
 
 
 def test_repeated_identical_pings_give_one_arrival():
-    p = ping(T0, 1, "a", "STOPPED_AT")
-    assert len(infer_arrivals([p, p, p, ping(T0 + 60, 2, "b")])) == 1
+    p1, p2 = ping(T0, 400), ping(T0 + 60, 600)
+    assert len(run([p1, p1, p1, p2, p2])) == 1
 
 
-def test_skipped_stop_uses_first_ping_past_it():
-    pings = [ping(T0, 1, "a"), ping(T0 + 30, 1, "a"), ping(T0 + 60, 2, "b"), ping(T0 + 90, 3, "c")]
-    arrivals = infer_arrivals(pings)
-    assert [(a.stop_id, a.arrived_at, a.method) for a in arrivals] == [
-        ("a", T0 + 60, "passed"),
-        ("b", T0 + 90, "passed"),
-    ]
-
-
-def test_after_midnight_counts_toward_start_date():
-    late = T0 + 6 * 3600  # 01:00 Ottawa on Dec 4
-    pings = [ping(late, 7, "z", "STOPPED_AT", start="20261203")]
-    (a,) = infer_arrivals(pings)
-    assert a.service_date == date(2026, 12, 3)
-
-
-def test_missing_start_date_uses_ottawa_local_date():
-    (a,) = infer_arrivals([ping(T0, 1, "a", "STOPPED_AT", start=None)])
-    assert a.service_date == date(2026, 12, 3)
-
-
-def test_stop_never_passed_has_no_arrival():
-    assert infer_arrivals([ping(T0, 1, "a"), ping(T0 + 30, 1, "a")]) == []
-
-
-def test_trips_are_kept_apart():
+def test_trips_are_kept_apart_and_unknown_trips_have_no_arrivals():
     pings = [
-        ping(T0, 1, "a", "STOPPED_AT", trip="t1"),
-        ping(T0 + 5, 1, "a", "STOPPED_AT", trip="t2", vehicle="v2"),
+        ping(T0, 400),
+        ping(T0 + 60, 600),
+        ping(T0, 400, trip="t2", vehicle="v2"),
+        ping(T0 + 60, 600, trip="t2", vehicle="v2"),
+        ping(T0, 400, trip="t3", vehicle="v3"),
+        ping(T0 + 60, 600, trip="t3", vehicle="v3"),
     ]
-    assert sorted(a.trip_id for a in infer_arrivals(pings)) == ["t1", "t2"]
+    arrivals = infer_arrivals(pings, {"t1": STRAIGHT, "t2": STRAIGHT})
+    assert sorted(a.trip_id for a in arrivals) == ["t1", "t2"]
+
+
+def test_stop_projection_follows_stop_order_on_a_loop():
+    from transit.geometry import project_stops
+
+    shape = line_shape((0, 0), (2000, 0), (2000, 20), (0, 20))
+    # stop x sits on the way out; stop y is on the way back, level with x
+    stops = [("x", *at(1000, 0)), ("y", *at(1000, 20)), ("z", *at(100, 20))]
+    dists = project_stops(shape, stops)
+    assert [round(d) for d in dists] == [1000, 3020, 3920]

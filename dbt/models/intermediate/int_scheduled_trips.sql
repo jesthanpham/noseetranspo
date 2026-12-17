@@ -42,8 +42,15 @@ select
     a.service_date,
     a.feed_version,
     t.trip_id,
-    t.route_id
+    t.route_id,
+    -- Each route has more than one route_id (for example 10 and 10-376-1), so measure by the
+    -- number riders see. Falls back to the id if the route is missing from routes.txt.
+    coalesce(r.route_short_name, t.route_id) as route_short_name,
+    r.route_type
 from active as a
 inner join {{ ref('stg_trips') }} as t
     on t.feed_version = a.feed_version
     and t.service_id = a.service_id
+left join {{ ref('stg_routes') }} as r
+    on r.feed_version = t.feed_version
+    and r.route_id = t.route_id

@@ -1,7 +1,7 @@
 import gzip
 import io
 import zipfile
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import boto3
 import pyarrow.parquet as pq
@@ -9,6 +9,8 @@ import pytest
 from moto import mock_aws
 
 from tests.feedgen import trip_update_feed, vehicle_feed
+from tests.test_arrivals import at
+from tests.test_static import zip_of
 from transit import bq, daily
 from transit.collector import raw_key
 
@@ -24,7 +26,8 @@ def put(s3, feed, polled_at, blob):
     s3.put_object(Bucket=BUCKET, Key=raw_key(feed, polled_at), Body=gzip.compress(blob))
 
 
-def vp(ts, seq, stop, status, start="20261203", trip="t1"):
+def vp(ts, north_m, start="20261203", trip="t1"):
+    lat, lon = at(north_m)
     return vehicle_feed(
         [
             {
@@ -32,13 +35,30 @@ def vp(ts, seq, stop, status, start="20261203", trip="t1"):
                 "trip_id": trip,
                 "route_id": "95",
                 "start_date": start,
-                "stop_id": stop,
-                "seq": seq,
-                "status": status,
+                "lat": lat,
+                "lon": lon,
                 "ts": int(ts.timestamp()),
             }
         ]
     )
+
+
+def geo_zip():
+    """One 3 km straight route with stops at 0, 500 and 1500 m, used by trips t1 and t9."""
+    pts = "".join(f"s1,{at(m)[0]},{at(m)[1]},{i}\n" for i, m in enumerate((0, 3000)))
+    stops = "".join(f"{sid},{at(m)[0]},{at(m)[1]}\n" for sid, m in (("a", 0), ("b", 500), ("c", 1500)))
+    return zip_of(
+        {
+            "trips.txt": "route_id,service_id,trip_id,shape_id\n95,wk,t1,s1\n95,wk,t9,s1\n",
+            "shapes.txt": "shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence\n" + pts,
+            "stops.txt": "stop_id,stop_lat,stop_lon\n" + stops,
+            "stop_times.txt": "trip_id,stop_id,stop_sequence\nt1,a,1\nt1,b,2\nt1,c,3\nt9,a,1\nt9,b,2\n",
+        }
+    )
+
+
+def put_static(s3, version="20261201-aaaaaaaa", body=None):
+    s3.put_object(Bucket=BUCKET, Key=f"static/version={version}/gtfs.zip", Body=body or geo_zip())
 
 
 @pytest.fixture
@@ -61,11 +81,18 @@ def test_window_runs_from_midnight_to_six_next_day_ottawa(s3):
 
 def test_build_day_writes_tables_for_the_service_date_only(s3, tmp_path):
     t = utc(2026, 12, 4, 0, 0)  # 19:00 Dec 3 Ottawa
-    put(s3, "vehicle_positions", t, vp(t, 1, "a", "STOPPED_AT"))
+    put_static(s3)
+    put(s3, "vehicle_positions", t, vp(t, 400))
+    t1b = utc(2026, 12, 4, 0, 1)
+    put(s3, "vehicle_positions", t1b, vp(t1b, 600))
     t2 = utc(2026, 12, 4, 6, 0)  # 01:00 Dec 4 Ottawa, still the Dec 3 trip
-    put(s3, "vehicle_positions", t2, vp(t2, 2, "b", "STOPPED_AT"))
+    put(s3, "vehicle_positions", t2, vp(t2, 1400))
+    t2b = utc(2026, 12, 4, 6, 1)
+    put(s3, "vehicle_positions", t2b, vp(t2b, 1600))
     t3 = utc(2026, 12, 4, 10, 0)  # 05:00 Dec 4, a Dec 4 trip: excluded
-    put(s3, "vehicle_positions", t3, vp(t3, 1, "a", "STOPPED_AT", start="20261204", trip="t9"))
+    put(s3, "vehicle_positions", t3, vp(t3, 400, start="20261204", trip="t9"))
+    t3b = utc(2026, 12, 4, 10, 1)
+    put(s3, "vehicle_positions", t3b, vp(t3b, 600, start="20261204", trip="t9"))
     put(
         s3,
         "trip_updates",
@@ -79,10 +106,11 @@ def test_build_day_writes_tables_for_the_service_date_only(s3, tmp_path):
     paths = daily.build_day(s3, BUCKET, DAY, tmp_path)
 
     arrivals = pq.read_table(paths["arrivals"]).to_pylist()
-    assert [(a["trip_id"], a["stop_id"], a["service_date"]) for a in arrivals] == [
-        ("t1", "a", DAY),
-        ("t1", "b", DAY),
+    assert [(a["trip_id"], a["stop_id"], a["service_date"], a["method"]) for a in arrivals] == [
+        ("t1", "b", DAY, "interpolated"),
+        ("t1", "c", DAY, "interpolated"),
     ]
+    assert [a["arrived_at"] for a in arrivals] == [t + timedelta(seconds=30), t2 + timedelta(seconds=30)]
     positions = pq.read_table(paths["positions"]).to_pylist()
     assert {p["trip_id"] for p in positions} == {"t1"}
     statuses = pq.read_table(paths["trip_statuses"]).to_pylist()
@@ -90,6 +118,7 @@ def test_build_day_writes_tables_for_the_service_date_only(s3, tmp_path):
     polls = pq.read_table(paths["polls"]).to_pylist()
     assert sorted((p["feed"], p["service_date"]) for p in polls) == [
         ("trip_updates", DAY),
+        ("vehicle_positions", DAY),
         ("vehicle_positions", DAY),
     ]  # polls belong to the Ottawa calendar date: the 01:00 Dec 4 poll counts toward Dec 4
 
@@ -188,11 +217,14 @@ def test_positions_partitions_expire_but_arrivals_are_kept():
 def test_undecodable_object_is_skipped_and_its_poll_is_not_fresh(s3, tmp_path):
     t = utc(2026, 12, 4, 0, 0)
     put(s3, "vehicle_positions", t, b"\xff\xff not protobuf")
+    put_static(s3)
     t2 = utc(2026, 12, 4, 0, 1)
-    put(s3, "vehicle_positions", t2, vp(t2, 1, "a", "STOPPED_AT"))
+    put(s3, "vehicle_positions", t2, vp(t2, 400))
+    t3 = utc(2026, 12, 4, 0, 2)
+    put(s3, "vehicle_positions", t3, vp(t3, 600))
     paths = daily.build_day(s3, BUCKET, DAY, tmp_path)
     polls = sorted(pq.read_table(paths["polls"]).to_pylist(), key=lambda p: p["polled_at"])
-    assert [p["feed_ts"] is None for p in polls] == [True, False]
+    assert [p["feed_ts"] is None for p in polls] == [True, False, False]
     assert pq.read_table(paths["arrivals"]).num_rows == 1
 
 
@@ -204,12 +236,42 @@ def test_polls_record_the_feed_header_time(s3, tmp_path):
 
 
 def test_arrivals_are_unique_per_trip_and_stop(s3, tmp_path):
-    t = utc(2026, 12, 4, 0, 0)
-    put(s3, "vehicle_positions", t, vp(t, 1, "a", "STOPPED_AT", start="20261203"))
-    t2 = utc(2026, 12, 4, 0, 1)  # same trip, feed dropped start_date on this ping
-    put(s3, "vehicle_positions", t2, vp(t2, 1, "a", "STOPPED_AT", start=None))
+    put_static(s3)
+    for minute, north in ((0, 400), (1, 600)):
+        t = utc(2026, 12, 4, 0, minute)
+        put(s3, "vehicle_positions", t, vp(t, north))
+        put(s3, "vehicle_positions", t + timedelta(seconds=5), vp(t, north))  # same ping saved twice
     arrivals = pq.read_table(daily.build_day(s3, BUCKET, DAY, tmp_path)["arrivals"]).to_pylist()
-    assert [(a["trip_id"], a["stop_sequence"], a["arrived_at"]) for a in arrivals] == [("t1", 1, t)]
+    assert [(a["trip_id"], a["stop_sequence"]) for a in arrivals] == [("t1", 2)]
+
+
+def test_uses_the_newest_static_version_fetched_on_or_before_the_day():
+    versions = ["20261101-aaaaaaaa", "20261203-bbbbbbbb", "20261210-cccccccc"]
+    assert daily.static_version_for(versions, DAY) == "20261203-bbbbbbbb"
+    assert (
+        daily.static_version_for(versions, date(2026, 10, 1)) == "20261101-aaaaaaaa"
+    )  # none earlier: oldest
+    assert daily.static_version_for([], DAY) is None
+
+
+def test_trips_seen_lists_every_trip_with_pings_even_without_arrivals(s3, tmp_path):
+    put_static(s3)
+    t = utc(2026, 12, 4, 0, 0)
+    put(s3, "vehicle_positions", t, vp(t, 400))  # one ping only: no stop can be interpolated
+    t2 = utc(2026, 12, 4, 10, 0)  # a Dec 4 trip: not part of this service date
+    put(s3, "vehicle_positions", t2, vp(t2, 400, start="20261204", trip="t9"))
+    paths = daily.build_day(s3, BUCKET, DAY, tmp_path)
+    assert pq.read_table(paths["arrivals"]).num_rows == 0
+    (row,) = pq.read_table(paths["trips_seen"]).to_pylist()
+    assert (row["service_date"], row["trip_id"], row["route_id"], row["pings"]) == (DAY, "t1", "95", 1)
+
+
+def test_without_a_static_schedule_there_are_no_arrivals(s3, tmp_path):
+    t = utc(2026, 12, 4, 0, 0)
+    put(s3, "vehicle_positions", t, vp(t, 400))
+    paths = daily.build_day(s3, BUCKET, DAY, tmp_path)
+    assert pq.read_table(paths["arrivals"]).num_rows == 0
+    assert pq.read_table(paths["positions"]).num_rows == 1
 
 
 class RecordingClient(FakeClient):

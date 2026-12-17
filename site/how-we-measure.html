@@ -29,13 +29,18 @@
       so an early bus can't cancel out a late one.</p>
 
     <h3>When a bus "arrived"</h3>
-    <p>When the feed says a bus is stopped at a stop, we use the first minute it said so. If a bus went
-      past a stop without stopping, we use the first minute it reported being further along. That can
-      be up to a minute late, since we check once a minute.</p>
+    <p>The feed tells us where each bus is every minute, but not which stop it is at. So we lay each
+      position onto the trip's route line and measure how far along the route the bus is. A stop's arrival time
+      is worked out from the last position before the stop and the first position at or after it, assuming steady
+      speed in between. If those two positions are more than 3 minutes apart, or one is missing, that stop
+      gets no arrival. Accuracy depends on how often the feed updates: a bus that stopped between two
+      positions can be off by up to about half a minute, and stops passed during a long gap are left out, not guessed.
+      Positions more than 100 m from the route are ignored, and so are small backward jumps.</p>
 
     <h3>Ghost buses</h3>
-    <p>A <strong>ghost bus</strong> is a scheduled trip we never saw reach a stop that day, and that wasn't
-      announced as cancelled. It may have been a no-show, or it may have run with its tracker off.
+    <p>A <strong>ghost bus</strong> is a scheduled trip with no vehicle positions at all that day, and that wasn't
+      announced as cancelled. A trip we saw but couldn't time at some stops is not a ghost.
+      It may have been a no-show, or it may have run with its tracker off.
       Ghost buses are reported on their own and are not counted as on time or late.
       Announced cancellations are counted separately. We only publish these numbers for days with complete data,
       where most arrivals matched the schedule, so our own gaps don't show up as missing buses.</p>

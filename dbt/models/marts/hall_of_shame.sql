@@ -8,8 +8,7 @@ with last_days as (
 
 ranked as (
     select
-        route_id,
-        any_value(route_short_name) as route_short_name,
+        route_short_name,
         any_value(route_long_name) as route_long_name,
         sum(arrivals) as arrivals,
         safe_divide(sum(avg_min_late * arrivals), sum(arrivals)) as avg_min_late,
@@ -18,11 +17,11 @@ ranked as (
         max(service_date) as to_date
     from {{ ref('route_daily') }}
     where service_date in (select service_date from last_days)
-    group by route_id
+    group by route_short_name
     having sum(arrivals) >= {{ var('min_route_arrivals') }}
 )
 
 select
-    row_number() over (order by avg_min_late desc, route_id) as shame_rank,
+    row_number() over (order by avg_min_late desc, route_short_name) as shame_rank,
     *
 from ranked

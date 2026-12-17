@@ -1,11 +1,12 @@
--- Ghost bus: a scheduled trip with no observed arrival that day and no cancellation notice.
--- It can be a real no-show or a tracking gap; the site says so.
+-- Ghost bus: a scheduled trip with no vehicle positions at all that day and no cancellation notice.
+-- A trip we saw but could not time at every stop is not a ghost. A ghost can be a real no-show or a
+-- tracking gap; the site says so.
 with scheduled as (
     select distinct service_date, trip_id from {{ ref('int_scheduled_trips') }}
 ),
 
 seen as (
-    select distinct service_date, trip_id from {{ ref('stg_arrivals') }}
+    select distinct service_date, trip_id from {{ ref('stg_trips_seen') }}
 ),
 
 canceled as (

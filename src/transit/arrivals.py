@@ -1,24 +1,34 @@
-"""Infer when each trip reached each stop, from minute-by-minute vehicle positions.
+"""Infer when each trip reached each stop, from minute-by-minute GPS positions.
 
-Rule (written up in the README's "How we measure"):
-- "stopped": the earliest ping where the vehicle reported STOPPED_AT that stop.
-- "passed": the bus never reported STOPPED_AT there, but it was heading to that stop and a later
-  ping shows a higher stop sequence; the arrival time is that later ping's time. This can run up
-  to one polling interval late.
-- A stop the bus never reported as its current stop gets no arrival, since we can't tell when it
-  went by.
-The service date comes from the trip's start_date, so trips running past midnight count toward
-the day they started. Without a start_date, it's the Ottawa local date of the trip's first ping.
+OC Transpo's vehicle feed has a position and a trip but no stop information, so arrivals are
+measured from where the bus was (rule written up in the README's "How we measure"):
+1. Each ping is projected onto the trip's route shape, giving distance along the route. Pings more
+   than MAX_OFF_SHAPE_M from the shape are dropped, and so are pings that go backwards (GPS jitter).
+   Each ping must be near the previous one along the route, so a route that doubles back over the
+   same street is not confused with its other leg.
+2. A stop's arrival time is linear interpolation between the last ping before the stop and the
+   first ping at or after it. Both pings must exist and be at most MAX_GAP_S apart; otherwise
+   that stop gets no arrival (we can't tell when the bus went by).
+The service date comes from the trip's start_date, so trips running past midnight count toward the
+day they started. Without a start_date, it is the Ottawa local date of the trip's first ping.
 """
 
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Literal
 
 from transit.config import TZ
+from transit.geometry import TripGeometry
 from transit.parse import VehiclePing
+
+MAX_GAP_S = 180  # three one-minute polls: beyond this the bus may have stopped or the feed dropped out
+MAX_OFF_SHAPE_M = 100.0  # a ping farther than this from the route is a detour or bad GPS
+MAX_BACKWARD_M = 60.0  # how far behind the previous ping a point may fall and still be considered
+MAX_SPEED_MPS = 30.0  # 108 km/h: how far ahead of the previous ping a point may fall
+FORWARD_SLACK_M = 200.0
+LEG_TIE_M = 25.0  # among legs this close to the best fit, prefer the earliest one still ahead of the bus
 
 
 @dataclass(frozen=True)
@@ -29,7 +39,7 @@ class Arrival:
     stop_id: str
     stop_sequence: int
     arrived_at: int
-    method: Literal["stopped", "passed"]
+    method: Literal["interpolated"]
 
 
 def _service_date(start_date: str | None, first_ts: int) -> date:
@@ -38,38 +48,57 @@ def _service_date(start_date: str | None, first_ts: int) -> date:
     return datetime.fromtimestamp(first_ts, TZ).date()
 
 
-def _trip_arrivals(pings: list[VehiclePing]) -> list[Arrival]:
+def _track(pings: list[VehiclePing], geom: TripGeometry) -> list[tuple[int, float]]:
+    """(timestamp, metres along the shape) for each usable ping, in time order, never decreasing."""
+    shape, track = geom.shape, []
+    for p in pings:
+        if not track:
+            found = shape.candidates(p.lat, p.lon, 0.0, shape.length_m)
+            best = min(found, key=lambda c: c.off_m, default=None)
+        else:
+            prev_ts, prev_d = track[-1]
+            hi = prev_d + MAX_SPEED_MPS * (p.ts - prev_ts) + FORWARD_SLACK_M
+            found = shape.candidates(p.lat, p.lon, prev_d - MAX_BACKWARD_M, hi)
+            best = min(found, key=lambda c: c.off_m, default=None)
+            if best:
+                best = min((c for c in found if c.off_m <= best.off_m + LEG_TIE_M), key=lambda c: c.along_m)
+        if best is None or best.off_m > MAX_OFF_SHAPE_M:
+            continue
+        if track and best.along_m < track[-1][1]:
+            continue  # backwards jitter
+        track.append((p.ts, best.along_m))
+    return track
+
+
+def _trip_arrivals(pings: list[VehiclePing], geom: TripGeometry) -> list[Arrival]:
     service_date = _service_date(pings[0].start_date, pings[0].ts)
     route_id = next((p.route_id for p in pings if p.route_id), "")
-    stop_ids: dict[int, str] = {}
-    stopped: dict[int, int] = {}
-    for p in pings:
-        if p.stop_sequence is None or p.stop_id is None:
-            continue
-        stop_ids.setdefault(p.stop_sequence, p.stop_id)
-        if p.status == "STOPPED_AT":
-            stopped.setdefault(p.stop_sequence, p.ts)
-
+    track = _track(pings, geom)
     arrivals = []
-    for seq, stop_id in sorted(stop_ids.items()):
-        if seq in stopped:
-            arrivals.append(
-                Arrival(service_date, pings[0].trip_id, route_id, stop_id, seq, stopped[seq], "stopped")
-            )
+    for seq, stop_id, stop_d in geom.stops:
+        after = next((i for i, (_, d) in enumerate(track) if d >= stop_d), None)
+        if after is None or after == 0:
+            continue  # stop is before the first ping or after the last
+        (t0, d0), (t1, d1) = track[after - 1], track[after]
+        if t1 - t0 > MAX_GAP_S:
             continue
-        passed = next((p.ts for p in pings if p.stop_sequence is not None and p.stop_sequence > seq), None)
-        if passed is not None:
-            arrivals.append(Arrival(service_date, pings[0].trip_id, route_id, stop_id, seq, passed, "passed"))
+        arrived = round(t0 + (stop_d - d0) / (d1 - d0) * (t1 - t0))
+        arrivals.append(
+            Arrival(service_date, pings[0].trip_id, route_id, stop_id, seq, arrived, "interpolated")
+        )
     return arrivals
 
 
-def infer_arrivals(pings: Iterable[VehiclePing]) -> list[Arrival]:
+def infer_arrivals(pings: Iterable[VehiclePing], geometries: Mapping[str, TripGeometry]) -> list[Arrival]:
+    """geometries maps trip_id to that trip's shape and stop distances. Trips without one (not in
+    the static schedule, or no shape) get no arrivals."""
     unique = {(p.vehicle_id, p.ts, p.trip_id): p for p in pings}
     trips: dict[tuple[str, str | None], list[VehiclePing]] = defaultdict(list)
     for p in unique.values():
-        trips[(p.trip_id, p.start_date)].append(p)
+        if p.trip_id in geometries:
+            trips[(p.trip_id, p.start_date)].append(p)
     arrivals = []
-    for trip_pings in trips.values():
+    for (trip_id, _), trip_pings in trips.items():
         trip_pings.sort(key=lambda p: p.ts)
-        arrivals.extend(_trip_arrivals(trip_pings))
+        arrivals.extend(_trip_arrivals(trip_pings, geometries[trip_id]))
     return arrivals

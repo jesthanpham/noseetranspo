@@ -29,7 +29,7 @@ flowchart LR
 |---|---|---|
 | Collector | `src/transit/collector.py` | Polls each GTFS-realtime feed every minute and saves the raw response to S3. A failed poll writes nothing and counts as a `PollFailed` metric. |
 | Snapshot | `src/transit/snapshot.py` | Downloads the static schedule daily and keeps a new version whenever it changes, so each day is compared with the schedule in effect that day. |
-| Daily batch | `src/transit/daily.py`, `arrivals.py`, `bq.py` | Parses one service day of raw files, works out when each trip reached each stop, and loads date partitions into BigQuery. |
+| Daily batch | `src/transit/daily.py`, `arrivals.py`, `bq.py` | Parses one service day of raw files, works out when each trip reached each stop from its GPS positions along the route shape, and loads date partitions into BigQuery. |
 | Models | `dbt/` | Lateness per stop arrival (incremental), ghost buses, collector completeness, the marts the site reads, and BigQuery cost tracking. |
 | Site | `site/`, `src/transit/export.py` | Plain HTML and JavaScript reading exported JSON. Shows "No data yet" until there is data. |
 | Infrastructure | `infra/aws`, `infra/gcp` | Terraform for every cloud resource, alarms and budgets included. |
@@ -39,8 +39,8 @@ flowchart LR
 
 - **On time:** arrived between 1 minute early and 5 minutes late, at a timepoint stop (a stop with an exact scheduled time). A trip's first stop isn't counted: buses wait there before leaving, so an "arrival" there would always look early.
 - **Average minutes late:** early arrivals count as 0, so early buses can't cancel out late ones.
-- **When a bus "arrived":** the first ping where the feed says the bus is `STOPPED_AT` the stop. If it never says so, the first ping after the bus moved past that stop (`method = passed`, up to one minute late).
-- **Ghost bus:** a scheduled trip with no observed arrival and no cancellation notice. Reported on its own, not counted as on time or late. Announced cancellations are counted separately. Both shares are published only for complete days where at least 80% of arrivals matched the schedule; otherwise a collector gap or a schedule mismatch would look like missing buses.
+- **When a bus "arrived":** OC Transpo's feed gives each bus's GPS position every minute but not which stop it is at. So we lay each position onto the trip's route line and measure how far along the route the bus is. A stop's arrival time is worked out from the last position before the stop and the first position at or after it, assuming steady speed between them (`method = interpolated`). If those two positions are more than 3 minutes apart, or one of them is missing, that stop gets no arrival. Accuracy depends on how often the feed updates: a bus that stopped between two pings can be off by up to about half a minute, and stops passed during a long gap are left out, not guessed. Positions more than 100 m from the route are ignored, and so are small backward jumps.
+- **Ghost bus:** a scheduled trip with no vehicle positions at all that day and no cancellation notice. A trip we saw but couldn't time at some stops is not a ghost. Reported on its own, not counted as on time or late. Announced cancellations are counted separately. Both shares are published only for complete days where at least 80% of arrivals matched the schedule; otherwise a collector gap or a schedule mismatch would look like missing buses.
 - **Incomplete day:** collector gaps total more than 30 minutes, or any single gap over 10 minutes overlaps rush hour (7–9 a.m., 3–6 p.m.). A poll only counts if the feed itself was updated within 3 minutes, so a feed stuck on old data counts as a gap. Days with no polls at all still appear, as incomplete. Incomplete days are shown with a note and left out of weekly rankings.
 - **Service day:** a trip counts toward the day it started, even when it runs past midnight.
 
@@ -95,7 +95,9 @@ Numbers stay `[N]` until measured.
 - **BigQuery partitions are loaded with `WRITE_TRUNCATE`.** Re-running a day replaces it; it never doubles it. Rerunning the Daily pipeline workflow with a date also rebuilds the lateness model from that date (`--vars '{rebuild_from: YYYY-MM-DD}'`).
 - **Bad data never stops the pipeline.** A 200 response that isn't a GTFS-realtime feed counts as a failed poll and isn't stored; an object that won't decode is skipped and counted as a missed minute; a static download that isn't a GTFS zip is rejected.
 - **The daily window reads from midnight on the service date to 6 a.m. the next day**, then keeps only rows for that service date, so late-night trips aren't cut off.
-- **A trip counts as seen if it has at least one inferred arrival.** Positions are only kept in BigQuery for a recent window, so using them would make ghost-bus history inconsistent.
+- **A trip counts as seen if it has at least one vehicle position.** Raw positions are only kept in BigQuery for a recent window, so the daily job saves a small permanent `trips_seen` table (one row per trip with any ping), and ghost-bus history stays consistent.
+- **Stop distances come from the stops' map positions, not the schedule's `shape_dist_traveled`.** OC Transpo's values are in metres but drift 2-3% from distances measured along the route line, and are 0 for every O-Train stop. Each stop is laid onto the route line instead, so pings and stops use the same ruler.
+- **Routes are grouped by route number (`route_short_name`), not `route_id`.** Each route has two ids (for example `10` and `10-376-1`). The O-Train is the routes with `route_type = 0`.
 - **The OC Transpo key lives in SSM Parameter Store** (free), set by hand, never in code or Terraform state history.
 - **GitHub Actions uses OIDC** on both clouds. There are no long-lived keys in GitHub.
 - **No Airflow here.** A daily GitHub Actions schedule is enough for one job a day.

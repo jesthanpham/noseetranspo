@@ -13,8 +13,8 @@ Steps 1–4 get the collector running; that's the urgent part. The rest can foll
    - any rate limits. Two feeds every minute is about 86,000 calls a month. If that's over the
      limit, change `rate(1 minute)` in `infra/aws/schedule.tf`.
 3. Check whether the static GTFS gives the O-Train fixed times or "every N minutes" frequencies
-   (`frequencies.txt`), and which `route_id`s Lines 1, 2 and 4 use. Update `otrain_route_ids` in
-   `dbt/dbt_project.yml`.
+   (`frequencies.txt`). On 2026-12-17 it had none. The O-Train marts pick out rail by
+   `route_type = 0` in `routes.txt`, so no route ids need listing.
 
 ## 2. AWS account
 
