@@ -54,14 +54,15 @@ def _track(pings: list[VehiclePing], geom: TripGeometry) -> list[tuple[int, floa
     for p in pings:
         if not track:
             found = shape.candidates(p.lat, p.lon, 0.0, shape.length_m)
-            best = min(found, key=lambda c: c.off_m, default=None)
         else:
             prev_ts, prev_d = track[-1]
             hi = prev_d + MAX_SPEED_MPS * (p.ts - prev_ts) + FORWARD_SLACK_M
             found = shape.candidates(p.lat, p.lon, prev_d - MAX_BACKWARD_M, hi)
-            best = min(found, key=lambda c: c.off_m, default=None)
-            if best:
-                best = min((c for c in found if c.off_m <= best.off_m + LEG_TIE_M), key=lambda c: c.along_m)
+        best = min(found, key=lambda c: c.off_m, default=None)
+        if best:
+            # Legs that fit about equally well (a loop's start and end, a road used both ways):
+            # take the earliest, so the bus is never placed further along than it has gone.
+            best = min((c for c in found if c.off_m <= best.off_m + LEG_TIE_M), key=lambda c: c.along_m)
         if best is None or best.off_m > MAX_OFF_SHAPE_M:
             continue
         if track and best.along_m < track[-1][1]:

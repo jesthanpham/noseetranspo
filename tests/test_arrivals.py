@@ -146,3 +146,14 @@ def test_stop_projection_follows_stop_order_on_a_loop():
     stops = [("x", *at(1000, 0)), ("y", *at(1000, 20)), ("z", *at(100, 20))]
     dists = project_stops(shape, stops)
     assert [round(d) for d in dists] == [1000, 3020, 3920]
+
+
+def test_first_ping_at_a_loop_terminal_starts_on_the_first_leg():
+    # A loop that ends where it starts: the first ping, at the terminal, is 2 m from the last leg
+    # and 3 m from the first. It must start the trip, not end it.
+    loop = geometry(
+        line_shape((0, 0), (1000, 0), (1000, 40), (0, 40), (0, 0)),
+        [(1, "a", 0.0), (2, "b", 500.0), (3, "c", 900.0)],
+    )
+    pings = [ping(T0, 2, 3), ping(T0 + 60, 400), ping(T0 + 120, 800), ping(T0 + 180, 1000)]
+    assert times(run(pings, loop)) == {"b": T0 + 75, "c": T0 + 150}
