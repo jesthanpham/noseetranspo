@@ -2,6 +2,8 @@
 
 *Is the bus late again?*
 
+Live: https://noseetranspo.benzpham.workers.dev
+
 A public site that shows how late Ottawa's buses and O-Train lines actually run. A small AWS Lambda
 saves OC Transpo's live vehicle feed every minute. Once a day, a batch job compares where vehicles
 actually were with the published schedule, and the site shows the results.
