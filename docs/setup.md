@@ -26,7 +26,7 @@ Steps 1–4 get the collector running; that's the urgent part. The rest can foll
 ```bash
 cd infra/aws
 cp terraform.tfvars.example terraform.tfvars   # fill it in
-terraform init -backend-config="bucket=<state bucket>" -backend-config="key=transit/aws.tfstate" -backend-config="region=ca-central-1"
+terraform init -backend-config="bucket=<state bucket>" -backend-config="key=transit/aws.tfstate" -backend-config="region=us-east-2"
 ```
 
 ## 3. First deploy (the Lambdas need an image before they can be created)
@@ -36,7 +36,7 @@ terraform apply -target=aws_ecr_repository.lambda
 ```
 
 ```bash
-aws ecr get-login-password --region ca-central-1 | docker login --username AWS --password-stdin <ecr_repository_url host>
+aws ecr get-login-password --region us-east-2 | docker login --username AWS --password-stdin <ecr_repository_url host>
 docker build --platform linux/amd64 --provenance=false -t <ecr_repository_url>:latest ../..
 docker push <ecr_repository_url>:latest
 ```
