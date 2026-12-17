@@ -13,3 +13,4 @@ dbt/dbt_packages/
 site/data/
 build/
 .env
+terraform.tfvars
