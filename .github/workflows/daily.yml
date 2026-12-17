@@ -57,6 +57,7 @@ jobs:
         run: uv run python -m transit.export --out site
 
       - name: Publish to Cloudflare Pages
+        if: vars.CF_PAGES_PROJECT != ''
         run: npx --yes wrangler@4 pages deploy site --project-name "${{ vars.CF_PAGES_PROJECT }}" --branch main
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
