@@ -57,6 +57,17 @@ SCHEMAS = {
             ("method", pa.string()),
         ]
     ),
+    # One row per trip with at least one ping. A ghost bus is a scheduled trip missing from here.
+    "trips_seen": pa.schema(
+        [
+            ("service_date", pa.date32()),
+            ("trip_id", pa.string()),
+            ("route_id", pa.string()),
+            ("pings", pa.int64()),
+            ("first_ping", pa.timestamp("s", tz="UTC")),
+            ("last_ping", pa.timestamp("s", tz="UTC")),
+        ]
+    ),
     "trip_statuses": pa.schema(
         [
             ("service_date", pa.date32()),
@@ -164,6 +175,15 @@ def build_day(s3, bucket: str, service_date: date, out_dir: Path) -> dict[str, P
         for p in {(p.vehicle_id, p.ts, p.trip_id): p for p in pings}.values()
     ]
     geometries = _geometries(s3, bucket, service_date, {p.trip_id for p in pings})
+    seen: dict[str, dict] = {}
+    for p in sorted({(p.vehicle_id, p.ts, p.trip_id): p for p in pings}.values(), key=lambda p: p.ts):
+        row = seen.setdefault(
+            p.trip_id,
+            {"service_date": service_date, "trip_id": p.trip_id, "route_id": p.route_id, "pings": 0,
+             "first_ping": _utc(p.ts), "last_ping": _utc(p.ts)},
+        )  # fmt: skip
+        row["pings"] += 1
+        row["last_ping"] = _utc(p.ts)
     # One arrival per trip and stop: a trip whose pings disagree on start_date is grouped twice.
     earliest: dict[tuple[str, int], dict] = {}
     for a in infer_arrivals(pings, geometries):
@@ -210,6 +230,7 @@ def build_day(s3, bucket: str, service_date: date, out_dir: Path) -> dict[str, P
     return {
         "positions": _write(positions, "positions", out_dir),
         "arrivals": _write(arrivals, "arrivals", out_dir),
+        "trips_seen": _write(list(seen.values()), "trips_seen", out_dir),
         "trip_statuses": _write(list(latest.values()), "trip_statuses", out_dir),
         "polls": _write(polls, "polls", out_dir),
     }

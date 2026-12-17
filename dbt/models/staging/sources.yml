@@ -13,6 +13,7 @@ sources:
             warn_after: {count: 30, period: hour}
             error_after: {count: 48, period: hour}
       - name: positions
+      - name: trips_seen
       - name: trip_statuses
       - name: polls
       - name: static_versions

@@ -254,6 +254,18 @@ def test_uses_the_newest_static_version_fetched_on_or_before_the_day():
     assert daily.static_version_for([], DAY) is None
 
 
+def test_trips_seen_lists_every_trip_with_pings_even_without_arrivals(s3, tmp_path):
+    put_static(s3)
+    t = utc(2026, 12, 4, 0, 0)
+    put(s3, "vehicle_positions", t, vp(t, 400))  # one ping only: no stop can be interpolated
+    t2 = utc(2026, 12, 4, 10, 0)  # a Dec 4 trip: not part of this service date
+    put(s3, "vehicle_positions", t2, vp(t2, 400, start="20261204", trip="t9"))
+    paths = daily.build_day(s3, BUCKET, DAY, tmp_path)
+    assert pq.read_table(paths["arrivals"]).num_rows == 0
+    (row,) = pq.read_table(paths["trips_seen"]).to_pylist()
+    assert (row["service_date"], row["trip_id"], row["route_id"], row["pings"]) == (DAY, "t1", "95", 1)
+
+
 def test_without_a_static_schedule_there_are_no_arrivals(s3, tmp_path):
     t = utc(2026, 12, 4, 0, 0)
     put(s3, "vehicle_positions", t, vp(t, 400))
