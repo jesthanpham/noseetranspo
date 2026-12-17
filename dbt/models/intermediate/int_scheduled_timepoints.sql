@@ -10,6 +10,8 @@ select
     st.service_date,
     st.trip_id,
     st.route_id,
+    st.route_short_name,
+    st.route_type,
     s.stop_id,
     s.stop_sequence,
     s.stop_sequence = f.first_sequence as is_origin,

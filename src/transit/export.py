@@ -18,19 +18,19 @@ QUERIES = {
     ),
     "hall_of_shame": "select * from `{ds}.hall_of_shame` where shame_rank <= 10 order by shame_rank",
     "otrain_daily": (
-        "select route_id, any_value(route_short_name) as route_short_name, sum(arrivals) as arrivals, "
+        "select route_short_name, sum(arrivals) as arrivals, "
         "safe_divide(sum(avg_min_late * arrivals), sum(arrivals)) as avg_min_late, "
         "safe_divide(sum(pct_on_time * arrivals), sum(arrivals)) as pct_on_time "
         "from `{ds}.otrain_daily` where complete "
         "and service_date >= date_sub(current_date('America/Toronto'), interval 7 day) "
-        "group by route_id order by route_id"
+        "group by route_short_name order by route_short_name"
     ),
     "route_daily": (
         "select * from `{ds}.route_daily` "
         "where service_date >= date_sub(current_date('America/Toronto'), interval 14 day) "
-        "order by route_id, service_date"
+        "order by route_short_name, service_date"
     ),
-    "route_hour": "select * from `{ds}.route_hour` order by route_id, scheduled_hour",
+    "route_hour": "select * from `{ds}.route_hour` order by route_short_name, scheduled_hour",
 }
 
 
@@ -60,11 +60,12 @@ def export_site_data(client, dataset: str, out_dir: Path, now: datetime | None =
 
     routes: dict[str, dict] = defaultdict(lambda: {"name": "", "days": [], "hours": []})
     for r in _rows(client, dataset, "route_daily"):
-        route = routes[r.pop("route_id")]
+        route = routes[r["route_short_name"]]
         route["name"] = " ".join(x for x in (r.pop("route_short_name"), r.pop("route_long_name")) if x)
+        r.pop("route_type", None)
         route["days"].append(r)
     for r in _rows(client, dataset, "route_hour"):
-        routes[r.pop("route_id")]["hours"].append(r)
+        routes[r.pop("route_short_name")]["hours"].append(r)
 
     return [
         _write(out_dir, "summary", summary),

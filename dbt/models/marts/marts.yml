@@ -8,11 +8,11 @@ models:
         data_tests: [unique, not_null]
   - name: route_daily
     columns:
-      - name: route_id
+      - name: route_short_name
         data_tests: [not_null]
   - name: hall_of_shame
     columns:
-      - name: route_id
+      - name: route_short_name
         data_tests: [unique, not_null]
       - name: shame_rank
         data_tests: [unique]

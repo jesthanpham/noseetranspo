@@ -3,7 +3,7 @@
         materialized='incremental',
         incremental_strategy='insert_overwrite',
         partition_by={'field': 'service_date', 'data_type': 'date'},
-        cluster_by=['route_id'],
+        cluster_by=['route_short_name'],
     )
 }}
 
@@ -25,6 +25,8 @@ joined as (
         a.service_date,
         a.trip_id,
         s.route_id,
+        s.route_short_name,
+        s.route_type,
         a.stop_id,
         a.stop_sequence,
         a.method,

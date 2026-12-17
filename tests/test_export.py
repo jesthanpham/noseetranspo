@@ -34,7 +34,6 @@ ROWS = {
     "hall_of_shame": [
         {
             "shame_rank": 1,
-            "route_id": "95",
             "route_short_name": "95",
             "avg_min_late": 6.0,
             "pct_on_time": 0.5,
@@ -44,11 +43,10 @@ ROWS = {
         },
     ],
     "otrain_daily": [
-        {"route_id": "1", "route_short_name": "1", "pct_on_time": 0.9, "avg_min_late": 0.4, "arrivals": 300}
+        {"route_short_name": "1", "pct_on_time": 0.9, "avg_min_late": 0.4, "arrivals": 300}
     ],
     "route_daily": [
         {
-            "route_id": "95",
             "route_short_name": "95",
             "route_long_name": "Barrhaven",
             "service_date": date(2026, 12, 5),
@@ -59,7 +57,7 @@ ROWS = {
         },
     ],
     "route_hour": [
-        {"route_id": "95", "scheduled_hour": 8, "avg_min_late": 9.0, "pct_on_time": 0.3, "arrivals": 80}
+        {"route_short_name": "95", "scheduled_hour": 8, "avg_min_late": 9.0, "pct_on_time": 0.3, "arrivals": 80}
     ],
 }
 
