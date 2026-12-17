@@ -64,12 +64,15 @@ def test_unchanged_zip_is_not_stored_again(env, monkeypatch):
 
 def test_new_zip_creates_new_version(env, monkeypatch):
     first = run(monkeypatch, gtfs_zip())
-    second = run(monkeypatch, gtfs_zip(files=("stop_times.txt", "trips.txt", "routes.txt")))
+    second = run(monkeypatch, gtfs_zip(files=(*GTFS_FILES, "calendar_dates.txt")))
     assert second["changed"] is True and second["version"] != first["version"]
     assert len(zips(env)) == 2
 
 
-def gtfs_zip(files=("stop_times.txt", "trips.txt")):
+GTFS_FILES = ("routes.txt", "trips.txt", "stops.txt", "stop_times.txt", "shapes.txt", "calendar.txt")
+
+
+def gtfs_zip(files=GTFS_FILES):
     import io
     import zipfile
 
@@ -80,7 +83,15 @@ def gtfs_zip(files=("stop_times.txt", "trips.txt")):
     return buf.getvalue()
 
 
-@pytest.mark.parametrize("body", [b"<html>error</html>", gtfs_zip(files=("readme.txt",))])
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"<html>error</html>",
+        gtfs_zip(files=("readme.txt",)),
+        gtfs_zip(files=[f for f in GTFS_FILES if f != "shapes.txt"]),  # no shapes: no arrivals
+        gtfs_zip(files=[f for f in GTFS_FILES if f != "calendar.txt"]),  # no service calendar
+    ],
+)
 def test_invalid_static_zip_is_rejected(env, monkeypatch, body):
     with pytest.raises(ValueError):
         run(monkeypatch, body)

@@ -18,6 +18,10 @@ from transit.collector import _api_key
 from transit.config import API_KEY_HEADER
 
 LATEST_KEY = "static/latest.json"
+# Files the daily batch and dbt read. A zip missing one would be stored and then break every day
+# measured against it, so it is rejected here and the previous version stays in use.
+REQUIRED_FILES = ("routes.txt", "trips.txt", "stops.txt", "stop_times.txt", "shapes.txt")
+SERVICE_CALENDAR_FILES = ("calendar.txt", "calendar_dates.txt")  # GTFS needs at least one
 TIMEOUT_SECONDS = 60
 
 _session = requests.Session()
@@ -42,8 +46,12 @@ def snapshot_handler(event, context) -> dict:
     if not zipfile.is_zipfile(io.BytesIO(resp.content)):
         raise ValueError("static GTFS download is not a zip file")
     with zipfile.ZipFile(io.BytesIO(resp.content)) as z:
-        if "stop_times.txt" not in z.namelist():
-            raise ValueError("static GTFS zip has no stop_times.txt")
+        names = set(z.namelist())
+    missing = [f for f in REQUIRED_FILES if f not in names]
+    if not names.intersection(SERVICE_CALENDAR_FILES):
+        missing.append(" or ".join(SERVICE_CALENDAR_FILES))
+    if missing:
+        raise ValueError(f"static GTFS zip is missing {', '.join(missing)}")
     sha = hashlib.sha256(resp.content).hexdigest()
 
     latest = _latest(s3, bucket)
