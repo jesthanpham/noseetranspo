@@ -14,3 +14,9 @@ site/data/
 build/
 .env
 terraform.tfvars
+
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example
+!.env.example
