@@ -83,7 +83,9 @@ def _trip_arrivals(pings: list[VehiclePing], geom: TripGeometry) -> list[Arrival
         if t1 - t0 > MAX_GAP_S:
             continue
         arrived = round(t0 + (stop_d - d0) / (d1 - d0) * (t1 - t0))
-        arrivals.append(Arrival(service_date, pings[0].trip_id, route_id, stop_id, seq, arrived, "interpolated"))
+        arrivals.append(
+            Arrival(service_date, pings[0].trip_id, route_id, stop_id, seq, arrived, "interpolated")
+        )
     return arrivals
 
 

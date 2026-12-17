@@ -21,6 +21,7 @@ from google.protobuf.message import DecodeError
 from transit.arrivals import infer_arrivals
 from transit.config import TZ
 from transit.parse import header_timestamp, parse_trip_updates, parse_vehicle_positions
+from transit.static import load_trip_geometries
 
 VP_FEED, TU_FEED = "vehicle_positions", "trip_updates"
 WINDOW_END_HOUR_NEXT_DAY = 6  # trips that started on the service date can run past midnight
@@ -130,6 +131,24 @@ def _utc(ts: int) -> datetime:
     return datetime.fromtimestamp(ts, UTC)
 
 
+def static_version_for(versions: list[str], service_date: date) -> str | None:
+    """The newest schedule fetched on or before the day (versions start with their fetch date), or
+    the oldest one if none was fetched yet. dbt picks by calendar coverage; here the choice only
+    decides which shapes and stop positions to measure against."""
+    versions = sorted(versions)
+    before = [v for v in versions if v[:8] <= f"{service_date:%Y%m%d}"]
+    return before[-1] if before else (versions[0] if versions else None)
+
+
+def _geometries(s3, bucket: str, service_date: date, trip_ids: set[str]):
+    version = static_version_for(_static_versions(s3, bucket), service_date)
+    if version is None or not trip_ids:
+        print("no static schedule available: no arrivals can be inferred")
+        return {}
+    zip_bytes = s3.get_object(Bucket=bucket, Key=f"static/version={version}/gtfs.zip")["Body"].read()
+    return load_trip_geometries(zip_bytes, trip_ids)
+
+
 def build_day(s3, bucket: str, service_date: date, out_dir: Path) -> dict[str, Path]:
     vp_keys = list_raw_keys(s3, bucket, VP_FEED, service_date)
     tu_keys = list_raw_keys(s3, bucket, TU_FEED, service_date)
@@ -144,9 +163,10 @@ def build_day(s3, bucket: str, service_date: date, out_dir: Path) -> dict[str, P
         {**asdict(p), "service_date": service_date, "stop_sequence": p.stop_sequence, "ts": _utc(p.ts)}
         for p in {(p.vehicle_id, p.ts, p.trip_id): p for p in pings}.values()
     ]
+    geometries = _geometries(s3, bucket, service_date, {p.trip_id for p in pings})
     # One arrival per trip and stop: a trip whose pings disagree on start_date is grouped twice.
     earliest: dict[tuple[str, int], dict] = {}
-    for a in infer_arrivals(pings):
+    for a in infer_arrivals(pings, geometries):
         if a.service_date != service_date:
             continue
         key = (a.trip_id, a.stop_sequence)

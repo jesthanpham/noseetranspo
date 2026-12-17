@@ -45,7 +45,13 @@ def times(arrivals):
 
 
 def test_interpolates_time_between_bracketing_pings():
-    pings = [ping(T0, 100), ping(T0 + 60, 400), ping(T0 + 120, 1000), ping(T0 + 180, 2000), ping(T0 + 240, 3000)]
+    pings = [
+        ping(T0, 100),
+        ping(T0 + 60, 400),
+        ping(T0 + 120, 1000),
+        ping(T0 + 180, 2000),
+        ping(T0 + 240, 3000),
+    ]
     arrivals = run(pings)
     # b at 500 m: 100 m into the 600 m leg between T0+60 and T0+120
     # c at 1500 m: halfway along the 1000 m leg between T0+120 and T0+180
@@ -103,7 +109,9 @@ def test_loop_shape_does_not_snap_to_the_wrong_leg():
 
 
 def test_start_date_decides_service_date():
-    (a, *_) = run([ping(T0 + 6 * 3600, 400, start="20261203"), ping(T0 + 6 * 3600 + 60, 600, start="20261203")])
+    (a, *_) = run(
+        [ping(T0 + 6 * 3600, 400, start="20261203"), ping(T0 + 6 * 3600 + 60, 600, start="20261203")]
+    )
     assert a.service_date == date(2026, 12, 3)  # 01:00 Dec 4 Ottawa, still the Dec 3 trip
 
 

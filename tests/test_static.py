@@ -23,11 +23,15 @@ def gtfs():
         for seq, (lat, lon) in zip((20, 10, 30), (at(1000), at(0), at(2000)))  # file order is not shape order
     )
     other = "s2,45.0,-75.0,1\ns2,45.1,-75.0,2\n"
-    stops = "".join(f"{sid},{lat},{lon}\n" for sid, (lat, lon) in (("a", at(0)), ("b", at(500)), ("c", at(1500))))
+    stops = "".join(
+        f"{sid},{lat},{lon}\n" for sid, (lat, lon) in (("a", at(0)), ("b", at(500)), ("c", at(1500)))
+    )
     return zip_of(
         {
             "trips.txt": "route_id,service_id,trip_id,shape_id\n95,wk,t1,s1\n95,wk,t2,s1\n95,wk,t9,s2\n95,wk,t3,\n",
-            "shapes.txt": "shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence,shape_dist_traveled\n" + shape + other,
+            "shapes.txt": "shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence,shape_dist_traveled\n"
+            + shape
+            + other,
             "stops.txt": "stop_id,stop_lat,stop_lon\n" + stops,
             # shape_dist_traveled is deliberately wrong: we must not use it
             "stop_times.txt": "trip_id,stop_id,stop_sequence,shape_dist_traveled\n"

@@ -62,8 +62,8 @@ def load_trip_geometries(zip_bytes: bytes, trip_ids: Iterable[str]) -> dict[str,
             continue
         pattern = (shape_id, tuple(sid for _, sid in stops))
         if pattern not in projected:
-            projected[pattern] = project_stops(
-                shapes[shape_id], [(sid, *stop_xy[sid]) for _, sid in stops]
-            )
-        out[trip_id] = TripGeometry(shapes[shape_id], [(seq, sid, d) for (seq, sid), d in zip(stops, projected[pattern])])
+            projected[pattern] = project_stops(shapes[shape_id], [(sid, *stop_xy[sid]) for _, sid in stops])
+        out[trip_id] = TripGeometry(
+            shapes[shape_id], [(seq, sid, d) for (seq, sid), d in zip(stops, projected[pattern])]
+        )
     return out

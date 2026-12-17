@@ -9,6 +9,7 @@ it, so the numbers agree with each other.
 import math
 from bisect import bisect_left, bisect_right
 from dataclasses import dataclass, field
+from itertools import pairwise
 
 EARTH_RADIUS_M = 6371008.8
 M_PER_DEG = EARTH_RADIUS_M * math.pi / 180
@@ -33,7 +34,7 @@ class Shape:
         k = math.cos(math.radians(lat0))
         xy = [((lon - lon0) * M_PER_DEG * k, (lat - lat0) * M_PER_DEG) for lat, lon in points]
         cum = [0.0]
-        for (x0, y0), (x1, y1) in zip(xy, xy[1:]):
+        for (x0, y0), (x1, y1) in pairwise(xy):
             cum.append(cum[-1] + math.hypot(x1 - x0, y1 - y0))
         return cls(lat0, lon0, xy, cum)
 
