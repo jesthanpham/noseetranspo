@@ -1,16 +1,21 @@
 """Daily batch: turn one service day's raw feed objects in S3 into Parquet tables and load them
 into BigQuery.
 
-Run: python -m transit.daily [--date YYYY-MM-DD]   (default: yesterday, Ottawa time)
+Run: python -m transit.daily [--date YYYY-MM-DD]   (default: yesterday, Ottawa time,
+plus any of the few days before it that an earlier run missed)
 """
 
 import argparse
 import gzip
 import os
+import sys
 import tempfile
-from collections.abc import Iterator
+import traceback
+import zlib
+from collections.abc import Callable, Iterator
 from dataclasses import asdict
 from datetime import UTC, date, datetime, time, timedelta
+from functools import lru_cache
 from pathlib import Path
 
 import boto3
@@ -21,10 +26,15 @@ from google.protobuf.message import DecodeError
 from transit.arrivals import infer_arrivals
 from transit.config import TZ
 from transit.parse import header_timestamp, parse_trip_updates, parse_vehicle_positions
-from transit.static import load_trip_geometries
+from transit.static import covers, load_trip_geometries
 
 VP_FEED, TU_FEED = "vehicle_positions", "trip_updates"
 WINDOW_END_HOUR_NEXT_DAY = 6  # trips that started on the service date can run past midnight
+
+# Without --date, the last 3 service dates are checked for missed loads. Same as dbt's lookback_days:
+# a day loaded later than that would need `rebuild_from` to reach the lateness model.
+LOOKBACK_DAYS = 3
+EXIT_MISSED_DAY_FAILED = 3  # yesterday loaded, an older missed day didn't: daily.yml publishes, then fails
 
 # Raw positions are the bulk of the data. S3 keeps them forever; BigQuery keeps a recent window
 # so storage stays inside the free 10 GB. Arrivals, statuses and polls are small and kept.
@@ -115,15 +125,24 @@ def list_raw_keys(s3, bucket: str, feed: str, service_date: date) -> list[str]:
 
 
 def _read(s3, bucket: str, keys: list[str], parser) -> Iterator[tuple[str, int | None, list]]:
-    """Yield (key, feed header time, records) per object. An object that won't decode is logged and
-    yields no records and no header time, so it counts as a missed poll instead of failing the day."""
+    """Yield (key, feed header time, records) per object. An object that won't unzip or decode is
+    logged and yields no records and no header time, so it counts as a missed poll instead of failing
+    the day. A failed download still raises: the object may be fine."""
+    skipped = 0
     for key in keys:
-        blob = gzip.decompress(s3.get_object(Bucket=bucket, Key=key)["Body"].read())
+        body = s3.get_object(Bucket=bucket, Key=key)["Body"].read()
         try:
-            yield key, header_timestamp(blob), parser(blob)
-        except DecodeError:
-            print(f"skipping undecodable object {key}")
-            yield key, None, []
+            blob = gzip.decompress(body)
+            if not blob:
+                raise EOFError  # an empty object unzips and decodes without an error
+            ts, records = header_timestamp(blob), parser(blob)
+        except (gzip.BadGzipFile, EOFError, zlib.error, DecodeError) as e:
+            print(f"skipping unreadable object {key}: {type(e).__name__}")
+            skipped += 1
+            ts, records = None, []
+        yield key, ts, records
+    if skipped:
+        print(f"skipped {skipped} of {len(keys)} objects")
 
 
 def _date_of(start_date: str | None, ts: int) -> date:
@@ -142,22 +161,34 @@ def _utc(ts: int) -> datetime:
     return datetime.fromtimestamp(ts, UTC)
 
 
-def static_version_for(versions: list[str], service_date: date) -> str | None:
-    """The newest schedule fetched on or before the day (versions start with their fetch date), or
-    the oldest one if none was fetched yet. dbt picks by calendar coverage; here the choice only
-    decides which shapes and stop positions to measure against."""
-    versions = sorted(versions)
-    before = [v for v in versions if v[:8] <= f"{service_date:%Y%m%d}"]
-    return before[-1] if before else (versions[0] if versions else None)
+def static_version_for(
+    versions: list[str], service_date: date, covers_day: Callable[[str], bool]
+) -> str | None:
+    """The schedule in effect on the day, by the same rule as dbt's int_static_version: the newest
+    version fetched on or before the day (versions start with their fetch date) whose calendar covers
+    it. Falls back to the newest fetched on or before the day, then to the oldest version."""
+    if not versions:
+        return None
+    fetched = sorted((v for v in versions if v[:8] <= f"{service_date:%Y%m%d}"), reverse=True)
+    for version in fetched:
+        if covers_day(version):
+            return version
+    fallback = fetched[0] if fetched else min(versions)
+    print(f"no static schedule fetched by {service_date} covers it: using {fallback}")
+    return fallback
 
 
 def _geometries(s3, bucket: str, service_date: date, trip_ids: set[str]):
-    version = static_version_for(_static_versions(s3, bucket), service_date)
-    if version is None or not trip_ids:
-        print("no static schedule available: no arrivals can be inferred")
+    @lru_cache(maxsize=1)  # the version that covers the day is the last one downloaded
+    def download(version: str) -> bytes:
+        return s3.get_object(Bucket=bucket, Key=f"static/version={version}/gtfs.zip")["Body"].read()
+
+    versions = _static_versions(s3, bucket) if trip_ids else []
+    version = static_version_for(versions, service_date, lambda v: covers(download(v), service_date))
+    if version is None:
+        print("no trips seen or no static schedule available: no arrivals can be inferred")
         return {}
-    zip_bytes = s3.get_object(Bucket=bucket, Key=f"static/version={version}/gtfs.zip")["Body"].read()
-    return load_trip_geometries(zip_bytes, trip_ids)
+    return load_trip_geometries(download(version), trip_ids)
 
 
 def build_day(s3, bucket: str, service_date: date, out_dir: Path) -> dict[str, Path]:
@@ -232,7 +263,7 @@ def build_day(s3, bucket: str, service_date: date, out_dir: Path) -> dict[str, P
         "arrivals": _write(arrivals, "arrivals", out_dir),
         "trips_seen": _write(list(seen.values()), "trips_seen", out_dir),
         "trip_statuses": _write(list(latest.values()), "trip_statuses", out_dir),
-        "polls": _write(polls, "polls", out_dir),
+        "polls": _write(polls, "polls", out_dir),  # last: its rows mark the day as loaded
     }
 
 
@@ -258,15 +289,77 @@ def load_new_static_versions(s3, bucket: str, client, dataset: str) -> list[str]
     return new
 
 
+def _first_raw_date(s3, bucket: str) -> date | None:
+    """The Ottawa date of the oldest raw object. Keys sort by time, so one key per feed is enough."""
+    firsts = [
+        _polled_at(o["Key"]).astimezone(TZ).date()
+        for feed in (VP_FEED, TU_FEED)
+        for o in s3.list_objects_v2(Bucket=bucket, Prefix=f"raw/feed={feed}/", MaxKeys=1).get("Contents", [])
+    ]
+    return min(firsts, default=None)
+
+
+def missed_dates(s3, bucket: str, client, dataset: str, yesterday: date) -> list[date]:
+    """The service dates before yesterday, within the lookback, that have raw data to load but no
+    rows in raw.polls. Polls are the last table loaded, so a day that failed halfway is also missed."""
+    from google.api_core.exceptions import NotFound
+
+    first = _first_raw_date(s3, bucket)
+    days = [yesterday - timedelta(days=n) for n in range(LOOKBACK_DAYS - 1, 0, -1)]
+    days = [d for d in days if first and d >= first]
+    if not days:
+        return []
+    try:
+        rows = client.query(
+            f"select distinct service_date from `{dataset}.polls` "
+            f"where service_date between '{days[0]}' and '{days[-1]}'"
+        ).result()
+    except NotFound:  # nothing was ever loaded
+        return days
+    loaded = {r["service_date"] for r in rows}
+    return [d for d in days if d not in loaded]
+
+
+def load_day(s3, bucket: str, client, dataset: str, service_date: date) -> None:
+    from transit import bq
+
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, path in build_day(s3, bucket, service_date, Path(tmp)).items():
+            bq.load_partition(
+                client,
+                f"{dataset}.{name}",
+                path,
+                service_date,
+                expire_after_days=PARTITION_EXPIRY_DAYS.get(name),
+            )
+            print(f"loaded {name} for {service_date}: {pq.read_metadata(path).num_rows} rows")
+
+
+def load_yesterday_and_missed(s3, bucket: str, client, dataset: str) -> None:
+    """Try every day even if one fails, then exit with an error if any did."""
+    yesterday = datetime.now(TZ).date() - timedelta(days=1)
+    failed = []
+    try:
+        missed = missed_dates(s3, bucket, client, dataset, yesterday)
+    except Exception:  # noqa: BLE001 - yesterday must still load; the run fails at the end
+        traceback.print_exc()
+        missed, failed = [], ["check for missed days"]
+    for day in [yesterday, *missed]:
+        try:
+            load_day(s3, bucket, client, dataset, day)
+        except Exception:  # noqa: BLE001 - the other days must still load
+            traceback.print_exc()
+            failed.append(day)
+    if failed:
+        print(f"failed: {', '.join(map(str, failed))}")
+        sys.exit(1 if yesterday in failed else EXIT_MISSED_DAY_FAILED)
+
+
 def main(argv: list[str] | None = None) -> None:
     from google.cloud import bigquery
 
-    from transit import bq
-
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--date", type=date.fromisoformat, default=datetime.now(TZ).date() - timedelta(days=1)
-    )
+    parser.add_argument("--date", type=date.fromisoformat)
     args = parser.parse_args(argv)
 
     bucket = os.environ["RAW_BUCKET"]
@@ -276,16 +369,10 @@ def main(argv: list[str] | None = None) -> None:
     for version in load_new_static_versions(s3, bucket, client, dataset):
         print(f"loaded static version {version}")
 
-    with tempfile.TemporaryDirectory() as tmp:
-        for name, path in build_day(s3, bucket, args.date, Path(tmp)).items():
-            bq.load_partition(
-                client,
-                f"{dataset}.{name}",
-                path,
-                args.date,
-                expire_after_days=PARTITION_EXPIRY_DAYS.get(name),
-            )
-            print(f"loaded {name} for {args.date}: {pq.read_metadata(path).num_rows} rows")
+    if args.date:
+        load_day(s3, bucket, client, dataset, args.date)
+    else:
+        load_yesterday_and_missed(s3, bucket, client, dataset)
 
 
 if __name__ == "__main__":

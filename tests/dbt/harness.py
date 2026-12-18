@@ -1,0 +1,215 @@
+"""Runs the real dbt models offline: renders each file's Jinja, translates the BigQuery SQL to DuckDB
+with sqlglot and executes it on small fixtures. This checks the models' logic.
+
+It cannot catch errors only BigQuery raises: type and coercion rules, name resolution (a HAVING that
+reads an alias), correlated subqueries it refuses to run, permissions and bytes-billed limits. Both
+errors fixed after the first real dbt run were of that kind. It also doesn't run the incremental merge
+(int_stop_lateness is always built in full), the generic tests in the .yml files, or pipeline_cost,
+which reads BigQuery's own job history. A function DuckDB treats differently could also mislead.
+
+The packages below are not project dependencies. Without them these tests skip, unless
+DBT_SQL_TESTS=required (set in CI), which turns a missing package into an error.
+"""
+
+import importlib
+import os
+from datetime import date, datetime, time, timedelta
+from pathlib import Path
+
+import pyarrow as pa
+import pytest
+
+from transit.config import TZ
+from transit.daily import SCHEMAS
+
+
+def _need(package: str):
+    if os.environ.get("DBT_SQL_TESTS") == "required":
+        return importlib.import_module(package)
+    return pytest.importorskip(package)
+
+
+duckdb, jinja2, sqlglot, yaml = (_need(p) for p in ("duckdb", "jinja2", "sqlglot", "yaml"))
+exp = sqlglot.exp
+
+DBT = Path(__file__).parents[2] / "dbt"
+MODELS = {p.stem: p for p in sorted(DBT.glob("models/**/*.sql"))}
+DATA_TESTS = {p.stem: p for p in sorted(DBT.glob("tests/*.sql"))}
+VARS = yaml.safe_load((DBT / "dbt_project.yml").read_text())["vars"]
+
+STRING, DATE = pa.string(), pa.date32()
+STATIC_COLUMNS = {
+    "static_versions": {"feed_version": STRING, "fetched_date": DATE},
+    # GTFS files are loaded with every column as a string.
+    "static_routes": dict.fromkeys(["feed_version", "route_id", "route_short_name", "route_type"], STRING),
+    "static_trips": dict.fromkeys(["feed_version", "trip_id", "route_id", "service_id"], STRING),
+    "static_stop_times": dict.fromkeys(
+        ["feed_version", "trip_id", "stop_id", "stop_sequence", "arrival_time", "timepoint"], STRING
+    ),
+    "static_calendar": dict.fromkeys(
+        ["feed_version", "service_id", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]
+        + ["sunday", "start_date", "end_date"],
+        STRING,
+    ),
+    "static_calendar_dates": dict.fromkeys(["feed_version", "service_id", "date", "exception_type"], STRING),
+}
+RAW_SCHEMAS = SCHEMAS | {name: pa.schema(list(cols.items())) for name, cols in STATIC_COLUMNS.items()}
+
+
+def translate(sql: str, today: date) -> str:
+    """BigQuery SQL to DuckDB. Anything sqlglot reports as unsupported raises, with one exception below."""
+
+    def rewrite(node):
+        if isinstance(node, exp.CurrentDate):  # a fixed clock, so fixtures don't age
+            return exp.cast(exp.Literal.string(today.isoformat()), "date")
+        # DuckDB has no LIMIT inside ARRAY_AGG. For array_agg(x order by y limit 1)[offset(0)] the limit
+        # only saves memory: element 0 of the full ordered array is the same value. Drop it for exactly
+        # that shape; any other limit still raises.
+        if isinstance(node, exp.Bracket) and isinstance(node.this, exp.ArrayAgg):
+            limit = node.this.this
+            if (
+                isinstance(limit, exp.Limit)
+                and limit.expression.sql() == "1"
+                and [e.sql() for e in node.expressions] == ["0"]
+            ):
+                limit.replace(limit.this)
+        return node
+
+    tree = sqlglot.parse_one(sql, read="bigquery").transform(rewrite)
+    return tree.sql("duckdb", unsupported_level=sqlglot.ErrorLevel.RAISE)
+
+
+def ottawa(day: date, hhmm: str) -> datetime:
+    return datetime.combine(day, time.fromisoformat(hhmm), TZ)
+
+
+class Warehouse:
+    """Fixture rows for the raw tables, and the dbt models built from them on request."""
+
+    def __init__(self, today: date):
+        self.today = today
+        self.raw = {name: [] for name in RAW_SCHEMAS}
+        self._con = None
+
+    # --- fixtures ---
+
+    def add_schedule(self, version, *, services, trips, exceptions=(), fetched=None):
+        """services: {id: ("MTWTFSS" as 1/0, first day, last day)}; exceptions: (id, day, type);
+        trips: {id: (service id, [arrival time per stop])}. Stops are s1, s2, ... on route 10."""
+        fetched = fetched or datetime.strptime(version[:8], "%Y%m%d").date()
+        v = {"feed_version": version}
+        self.raw["static_versions"].append(v | {"fetched_date": fetched})
+        self.raw["static_routes"].append(
+            v | {"route_id": "10-1", "route_short_name": "10", "route_type": "3"}
+        )
+        weekdays = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+        for service, (days, start, end) in services.items():
+            self.raw["static_calendar"].append(
+                v
+                | {"service_id": service, "start_date": f"{start:%Y%m%d}", "end_date": f"{end:%Y%m%d}"}
+                | dict(zip(weekdays, days, strict=True))
+            )
+        for service, day, kind in exceptions:
+            self.raw["static_calendar_dates"].append(
+                v | {"service_id": service, "date": f"{day:%Y%m%d}", "exception_type": str(kind)}
+            )
+        for trip, (service, times) in trips.items():
+            self.raw["static_trips"].append(v | {"trip_id": trip, "route_id": "10-1", "service_id": service})
+            for n, arrival in enumerate(times, start=1):
+                self.raw["static_stop_times"].append(
+                    v
+                    | {"trip_id": trip, "stop_id": f"s{n}", "stop_sequence": str(n)}
+                    | {"arrival_time": arrival, "timepoint": "1"}
+                )
+
+    def collect(self, day, *, missed=(), stale=()):
+        """One vehicle-position poll a minute over the Ottawa day. missed and stale are
+        (first "HH:MM", minutes) stretches with no poll, or with a feed stuck on an old snapshot."""
+        start = ottawa(day, "00:00").timestamp()
+        end = ottawa(day + timedelta(days=1), "00:00").timestamp()
+
+        def within(ts, stretches):
+            return any(0 <= ts - ottawa(day, at).timestamp() < 60 * n for at, n in stretches)
+
+        for ts in range(int(start), int(end), 60):
+            if not within(ts, missed):
+                feed_ts = ts - (3600 if within(ts, stale) else 5)
+                self.raw["polls"].append(
+                    {"service_date": day, "feed": "vehicle_positions"}
+                    | {"polled_at": datetime.fromtimestamp(ts, TZ)}
+                    | {"feed_ts": datetime.fromtimestamp(feed_ts, TZ)}
+                )
+
+    def see(self, day, trip, arrivals=None):
+        """A trip with GPS pings, and its arrivals as {stop number: datetime}."""
+        self.raw["trips_seen"].append({"service_date": day, "trip_id": trip, "route_id": "10-1", "pings": 9})
+        for n, at in (arrivals or {}).items():
+            self.raw["arrivals"].append(
+                {"service_date": day, "trip_id": trip, "route_id": "10-1", "stop_id": f"s{n}"}
+                | {"stop_sequence": n, "arrived_at": at, "method": "interpolated"}
+            )
+
+    def status(self, day, trip, *, canceled):
+        self.raw["trip_statuses"].append(
+            {"service_date": day, "trip_id": trip, "route_id": "10-1", "ever_canceled": canceled}
+        )
+
+    # --- dbt ---
+
+    def rows(self, model: str) -> list[dict]:
+        self._ref(model)
+        return self._query(f"select * from analytics.{model}")
+
+    def by_day(self, model: str) -> dict[date, dict]:
+        rows = self.rows(model)
+        days = {r["service_date"]: r for r in rows}
+        assert len(days) == len(rows), f"{model} has more than one row per day"
+        return days
+
+    def failures(self, data_test: str) -> list[dict]:
+        """The rows a test in dbt/tests returns. dbt fails (or warns) when there are any."""
+        return self._query(translate(self.render(DATA_TESTS[data_test]), self.today))
+
+    def render(self, path: Path) -> str:
+        """The BigQuery SQL of a model or test. Builds every model it refers to."""
+        env = jinja2.Environment(undefined=jinja2.StrictUndefined)
+        env.globals.update(
+            ref=self._ref,
+            source=lambda schema, table: f"{schema}.{table}",
+            var=lambda name, default=None: VARS.get(name, default),
+            config=lambda **_: "",
+            is_incremental=lambda: False,
+            execute=True,
+            adapter=self,
+        )
+        macros = env.from_string((DBT / "macros/helpers.sql").read_text()).module
+        env.globals.update({k: v for k, v in vars(macros).items() if not k.startswith("_")})
+        return env.from_string(path.read_text()).render()
+
+    def get_columns_in_relation(self, relation: str) -> list[dict]:
+        return [{"name": r["column_name"]} for r in self._query(f"describe {relation}")]
+
+    def _ref(self, model: str) -> str:
+        name = f"analytics.{model}"
+        if not self._query(
+            f"from information_schema.tables where table_schema = 'analytics' and table_name = '{model}'"
+        ):
+            sql = translate(self.render(MODELS[model]), self.today)
+            self.con.execute(f"create table {name} as {sql}")
+        return name
+
+    @property
+    def con(self):
+        """Opened on first use: fixture rows added after that are not seen."""
+        if self._con is None:
+            self._con = duckdb.connect()
+            self._con.execute("set timezone = 'UTC'; create schema raw; create schema analytics")
+            for name, schema in RAW_SCHEMAS.items():
+                self._con.register("fixture", pa.Table.from_pylist(self.raw[name], schema=schema))
+                self._con.execute(f"create table raw.{name} as from fixture")
+        return self._con
+
+    def _query(self, sql: str) -> list[dict]:
+        cur = self.con.execute(sql)
+        names = [c[0] for c in cur.description]
+        return [dict(zip(names, row, strict=True)) for row in cur.fetchall()]

@@ -1,4 +1,4 @@
-# Builds the Lambda image, pushes it to ECR and points both Lambdas at it.
+# Runs lint and tests, then builds the Lambda image, pushes it to ECR and points both Lambdas at it.
 # Infrastructure changes are applied by hand with Terraform (docs/setup.md), not here.
 name: Deploy Lambdas
 
@@ -10,14 +10,30 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
 concurrency: deploy
 
 jobs:
-  deploy:
+  # Same steps as the python job in ci.yml. CI runs separately on the same push, so without this
+  # a commit with failing tests would still ship.
+  test:
     if: vars.PIPELINE_ENABLED == 'true'
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+      - run: uv sync --all-extras --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pytest -q
+
+  deploy:
+    needs: test
+    if: vars.PIPELINE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     env:
       AWS_REGION: us-east-2
       IMAGE: ${{ vars.ECR_REPOSITORY_URL }}:${{ github.sha }}

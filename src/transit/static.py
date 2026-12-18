@@ -13,6 +13,7 @@ import io
 import zipfile
 from collections import defaultdict
 from collections.abc import Iterable, Iterator
+from datetime import date
 
 from transit.geometry import Shape, TripGeometry, project_stops
 
@@ -20,6 +21,21 @@ from transit.geometry import Shape, TripGeometry, project_stops
 def _rows(z: zipfile.ZipFile, name: str) -> Iterator[dict[str, str]]:
     with z.open(name) as raw:
         yield from csv.DictReader(io.TextIOWrapper(raw, encoding="utf-8-sig", newline=""))
+
+
+def covers(zip_bytes: bytes, service_date: date) -> bool:
+    """Whether the schedule's calendar includes the day: inside a calendar.txt range, or added by
+    calendar_dates.txt. The same rule as dbt's int_static_version."""
+    day = f"{service_date:%Y%m%d}"
+    with zipfile.ZipFile(io.BytesIO(zip_bytes)) as z:
+        files = z.namelist()  # GTFS needs only one of the two
+        return (
+            "calendar.txt" in files
+            and any(r["start_date"] <= day <= r["end_date"] for r in _rows(z, "calendar.txt"))
+        ) or (
+            "calendar_dates.txt" in files
+            and any(r["date"] == day and r["exception_type"] == "1" for r in _rows(z, "calendar_dates.txt"))
+        )
 
 
 def load_trip_geometries(zip_bytes: bytes, trip_ids: Iterable[str]) -> dict[str, TripGeometry]:

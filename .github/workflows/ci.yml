@@ -19,6 +19,14 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run pytest -q
+      # The dbt models' SQL, run offline on DuckDB. The tools are pinned here and not in pyproject.toml,
+      # because a change there redeploys the Lambdas. "required" makes a missing one fail, not skip.
+      - name: dbt SQL tests
+        env:
+          DBT_SQL_TESTS: required
+        run: >
+          uv run --with duckdb==2.0.1 --with sqlglot==30.41.0 --with jinja2==3.1.6 --with pyyaml==6.0.4
+          pytest -q tests/dbt
 
   dbt:
     runs-on: ubuntu-latest
