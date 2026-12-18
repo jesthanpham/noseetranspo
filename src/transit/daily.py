@@ -8,6 +8,7 @@ import argparse
 import gzip
 import os
 import tempfile
+import zlib
 from collections.abc import Iterator
 from dataclasses import asdict
 from datetime import UTC, date, datetime, time, timedelta
@@ -115,15 +116,24 @@ def list_raw_keys(s3, bucket: str, feed: str, service_date: date) -> list[str]:
 
 
 def _read(s3, bucket: str, keys: list[str], parser) -> Iterator[tuple[str, int | None, list]]:
-    """Yield (key, feed header time, records) per object. An object that won't decode is logged and
-    yields no records and no header time, so it counts as a missed poll instead of failing the day."""
+    """Yield (key, feed header time, records) per object. An object that won't unzip or decode is
+    logged and yields no records and no header time, so it counts as a missed poll instead of failing
+    the day. A failed download still raises: the object may be fine."""
+    skipped = 0
     for key in keys:
-        blob = gzip.decompress(s3.get_object(Bucket=bucket, Key=key)["Body"].read())
+        body = s3.get_object(Bucket=bucket, Key=key)["Body"].read()
         try:
-            yield key, header_timestamp(blob), parser(blob)
-        except DecodeError:
-            print(f"skipping undecodable object {key}")
-            yield key, None, []
+            blob = gzip.decompress(body)
+            if not blob:
+                raise EOFError  # an empty object unzips and decodes without an error
+            ts, records = header_timestamp(blob), parser(blob)
+        except (gzip.BadGzipFile, EOFError, zlib.error, DecodeError) as e:
+            print(f"skipping unreadable object {key}: {type(e).__name__}")
+            skipped += 1
+            ts, records = None, []
+        yield key, ts, records
+    if skipped:
+        print(f"skipped {skipped} of {len(keys)} objects")
 
 
 def _date_of(start_date: str | None, ts: int) -> date:

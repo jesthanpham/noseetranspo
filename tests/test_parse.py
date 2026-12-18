@@ -1,3 +1,5 @@
+import pytest
+
 from tests.feedgen import trip_update_feed, vehicle_feed
 from transit.parse import TripStatus, VehiclePing, parse_trip_updates, parse_vehicle_positions
 
@@ -66,3 +68,10 @@ def test_trip_updates_keep_cancellations():
         TripStatus("t1", "95", "20261203", "CANCELED", 5),
         TripStatus("t2", "6", "20261203", "SCHEDULED", 9),
     ]
+
+
+@pytest.mark.parametrize("bad", ["2026-12-03", "20261332", "2026123", "junk", " 20261203"])
+def test_malformed_start_date_is_treated_as_missing(bad):
+    (ping,) = parse_vehicle_positions(vehicle_feed([{**PING, "start_date": bad}]))
+    (status,) = parse_trip_updates(trip_update_feed([{"trip_id": "t1", "start_date": bad}]))
+    assert (ping.start_date, status.start_date) == (None, None)

@@ -228,6 +228,40 @@ def test_undecodable_object_is_skipped_and_its_poll_is_not_fresh(s3, tmp_path):
     assert pq.read_table(paths["arrivals"]).num_rows == 1
 
 
+def test_corrupt_gzip_objects_are_skipped_logged_and_counted_as_missed_polls(s3, tmp_path, capsys):
+    good, t = gzip.compress(vp(utc(2026, 12, 4, 0, 3), 400)), utc(2026, 12, 4, 0, 0)
+    damaged = bytearray(good)
+    damaged[10] = 0xFF  # an invalid deflate block behind a valid gzip header
+    bodies = [b"not gzip", good[:-12], bytes(damaged), b"", good]
+    keys = [raw_key("vehicle_positions", t + timedelta(minutes=i)) for i in range(len(bodies))]
+    for key, body in zip(keys, bodies):
+        s3.put_object(Bucket=BUCKET, Key=key, Body=body)
+    paths = daily.build_day(s3, BUCKET, DAY, tmp_path)
+    polls = sorted(pq.read_table(paths["polls"]).to_pylist(), key=lambda p: p["polled_at"])
+    assert [p["feed_ts"] is None for p in polls] == [True, True, True, True, False]
+    assert pq.read_table(paths["positions"]).num_rows == 1
+    out = capsys.readouterr().out
+    assert [k in out for k in keys] == [True, True, True, True, False]
+    assert "skipped 4 of 5 objects" in out
+
+
+def test_malformed_start_date_falls_back_to_the_ping_date(s3, tmp_path):
+    put_static(s3)
+    for minute, north in ((0, 400), (1, 600)):
+        t = utc(2026, 12, 4, 0, minute)
+        put(s3, "vehicle_positions", t, vp(t, north, start="2026-12-03"))
+    t = utc(2026, 12, 4, 0, 0)
+    put(
+        s3,
+        "trip_updates",
+        t,
+        trip_update_feed([{"trip_id": "t5", "start_date": "junk", "ts": int(t.timestamp())}]),
+    )
+    paths = daily.build_day(s3, BUCKET, DAY, tmp_path)
+    rows = {name: pq.read_table(path).num_rows for name, path in paths.items()}
+    assert (rows["positions"], rows["arrivals"], rows["trip_statuses"]) == (2, 1, 1)
+
+
 def test_polls_record_the_feed_header_time(s3, tmp_path):
     t = utc(2026, 12, 4, 0, 0)
     put(s3, "vehicle_positions", t, vehicle_feed([], header_ts=int(t.timestamp()) - 600))
