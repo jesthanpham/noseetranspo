@@ -5,7 +5,9 @@ name: Daily pipeline
 
 on:
   schedule:
-    - cron: "0 11 * * *" # 06:00 or 07:00 Ottawa: after the batch window closes at 06:00
+    # 06:17 or 07:17 Ottawa: after the batch window closes at 06:00. Not on the hour, when GitHub is
+    # busiest and can drop scheduled runs.
+    - cron: "17 11 * * *"
   workflow_dispatch:
     inputs:
       date:
