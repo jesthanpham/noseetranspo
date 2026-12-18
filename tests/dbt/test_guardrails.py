@@ -150,6 +150,14 @@ class TestCompleteDaysHaveLateness:
         run_trips(wh, date(2026, 12, 2), *unknown(10))
         assert wh.failures(self.NAME) == []
 
+    @pytest.mark.parametrize("days_later, blocks", [(7, True), (8, False)])
+    def test_stops_blocking_after_a_week(self, days_later, blocks):
+        wh = self.good_day_before()
+        wh.collect(DAY)
+        run_trips(wh, DAY, *unknown(10))
+        wh.today = DAY + timedelta(days=days_later)
+        assert bool(wh.failures(self.NAME)) is blocks
+
     def test_passes_on_today_still_in_progress(self):
         wh = self.good_day_before()
         wh.collect(DAY, missed=[("12:00", 720)])
