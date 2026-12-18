@@ -31,9 +31,9 @@ function renderHeadline(summary) {
     return;
   }
   el.innerHTML = `
-    <p class="lede">On ${esc(longDate(d.service_date))}, the average bus was</p>
+    <p class="lede">On ${esc(longDate(d.service_date))}, the average arrival was</p>
     <p class="big">${esc(min(d.avg_min_late))} late</p>
-    <p class="sub">${esc(pct(d.pct_on_time))} of bus arrivals were on time. ${esc(verdict(d.avg_min_late))}</p>
+    <p class="sub">${esc(pct(d.pct_on_time))} of bus and O-Train arrivals were on time. ${esc(verdict(d.avg_min_late))}</p>
     ${d.ghost_pct != null ? `<p class="sub">👻 ${esc(pct(d.ghost_pct))} of scheduled trips never showed up.</p>` : ""}
     ${d.complete ? "" : `<p class="note">Data incomplete for this day: our collector missed some minutes.</p>`}`;
 }
