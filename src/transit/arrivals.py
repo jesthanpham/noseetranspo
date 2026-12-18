@@ -9,6 +9,9 @@ measured from where the bus was (rule written up in the README's "How we measure
 2. A stop's arrival time is linear interpolation between the last ping before the stop and the
    first ping at or after it. Both pings must exist and be at most MAX_GAP_S apart; otherwise
    that stop gets no arrival (we can't tell when the bus went by).
+Two buses can report the same trip (a replacement, or one still signed on to it), so each vehicle is
+followed on its own and positions from different buses are never joined up. A stop passed by both
+gets one arrival per bus; the daily job keeps the earliest.
 The service date comes from the trip's start_date, so trips running past midnight count toward the
 day they started. Without a start_date, it is the Ottawa local date of the trip's first ping.
 """
@@ -86,28 +89,42 @@ def _track(pings: list[VehiclePing], geom: TripGeometry) -> list[tuple[int, floa
     return track
 
 
+def _by_vehicle(pings: list[VehiclePing]) -> list[list[VehiclePing]]:
+    """One trip's pings split by vehicle. Pings without a vehicle_id belong to the trip's only known
+    bus; if it has several, there is no telling which, so they are followed as one more vehicle."""
+    vehicles: dict[str, list[VehiclePing]] = defaultdict(list)
+    for p in pings:
+        vehicles[p.vehicle_id or ""].append(p)
+    if len(vehicles) == 2 and "" in vehicles:
+        return [pings]
+    return list(vehicles.values())
+
+
 def _trip_arrivals(pings: list[VehiclePing], geom: TripGeometry) -> list[Arrival]:
+    """pings: every ping of one trip, in time order."""
     service_date = _service_date(pings[0].start_date, pings[0].ts)
     route_id = next((p.route_id for p in pings if p.route_id), "")
-    track = _track(pings, geom)
     arrivals = []
-    for seq, stop_id, stop_d in geom.stops:
-        after = next((i for i, (_, d) in enumerate(track) if d >= stop_d), None)
-        if after is None or after == 0:
-            continue  # stop is before the first ping or after the last
-        (t0, d0), (t1, d1) = track[after - 1], track[after]
-        if t1 - t0 > MAX_GAP_S:
-            continue
-        arrived = round(t0 + (stop_d - d0) / (d1 - d0) * (t1 - t0))
-        arrivals.append(
-            Arrival(service_date, pings[0].trip_id, route_id, stop_id, seq, arrived, "interpolated")
-        )
+    for vehicle_pings in _by_vehicle(pings):
+        track = _track(vehicle_pings, geom)
+        for seq, stop_id, stop_d in geom.stops:
+            after = next((i for i, (_, d) in enumerate(track) if d >= stop_d), None)
+            if after is None or after == 0:
+                continue  # stop is before the first ping or after the last
+            (t0, d0), (t1, d1) = track[after - 1], track[after]
+            if t1 - t0 > MAX_GAP_S:
+                continue
+            arrived = round(t0 + (stop_d - d0) / (d1 - d0) * (t1 - t0))
+            arrivals.append(
+                Arrival(service_date, pings[0].trip_id, route_id, stop_id, seq, arrived, "interpolated")
+            )
     return arrivals
 
 
 def infer_arrivals(pings: Iterable[VehiclePing], geometries: Mapping[str, TripGeometry]) -> list[Arrival]:
     """geometries maps trip_id to that trip's shape and stop distances. Trips without one (not in
-    the static schedule, or no shape) get no arrivals."""
+    the static schedule, or no shape) get no arrivals. A trip run by several vehicles can have several
+    arrivals at a stop, one per vehicle."""
     unique = {(p.vehicle_id, p.ts, p.trip_id): p for p in pings}
     trips: dict[tuple[str, str | None], list[VehiclePing]] = defaultdict(list)
     for p in unique.values():
