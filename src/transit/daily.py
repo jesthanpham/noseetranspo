@@ -9,9 +9,10 @@ import gzip
 import os
 import tempfile
 import zlib
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import asdict
 from datetime import UTC, date, datetime, time, timedelta
+from functools import lru_cache
 from pathlib import Path
 
 import boto3
@@ -22,7 +23,7 @@ from google.protobuf.message import DecodeError
 from transit.arrivals import infer_arrivals
 from transit.config import TZ
 from transit.parse import header_timestamp, parse_trip_updates, parse_vehicle_positions
-from transit.static import load_trip_geometries
+from transit.static import covers, load_trip_geometries
 
 VP_FEED, TU_FEED = "vehicle_positions", "trip_updates"
 WINDOW_END_HOUR_NEXT_DAY = 6  # trips that started on the service date can run past midnight
@@ -152,22 +153,34 @@ def _utc(ts: int) -> datetime:
     return datetime.fromtimestamp(ts, UTC)
 
 
-def static_version_for(versions: list[str], service_date: date) -> str | None:
-    """The newest schedule fetched on or before the day (versions start with their fetch date), or
-    the oldest one if none was fetched yet. dbt picks by calendar coverage; here the choice only
-    decides which shapes and stop positions to measure against."""
-    versions = sorted(versions)
-    before = [v for v in versions if v[:8] <= f"{service_date:%Y%m%d}"]
-    return before[-1] if before else (versions[0] if versions else None)
+def static_version_for(
+    versions: list[str], service_date: date, covers_day: Callable[[str], bool]
+) -> str | None:
+    """The schedule in effect on the day, by the same rule as dbt's int_static_version: the newest
+    version fetched on or before the day (versions start with their fetch date) whose calendar covers
+    it. Falls back to the newest fetched on or before the day, then to the oldest version."""
+    if not versions:
+        return None
+    fetched = sorted((v for v in versions if v[:8] <= f"{service_date:%Y%m%d}"), reverse=True)
+    for version in fetched:
+        if covers_day(version):
+            return version
+    fallback = fetched[0] if fetched else min(versions)
+    print(f"no static schedule fetched by {service_date} covers it: using {fallback}")
+    return fallback
 
 
 def _geometries(s3, bucket: str, service_date: date, trip_ids: set[str]):
-    version = static_version_for(_static_versions(s3, bucket), service_date)
-    if version is None or not trip_ids:
-        print("no static schedule available: no arrivals can be inferred")
+    @lru_cache(maxsize=1)  # the version that covers the day is the last one downloaded
+    def download(version: str) -> bytes:
+        return s3.get_object(Bucket=bucket, Key=f"static/version={version}/gtfs.zip")["Body"].read()
+
+    versions = _static_versions(s3, bucket) if trip_ids else []
+    version = static_version_for(versions, service_date, lambda v: covers(download(v), service_date))
+    if version is None:
+        print("no trips seen or no static schedule available: no arrivals can be inferred")
         return {}
-    zip_bytes = s3.get_object(Bucket=bucket, Key=f"static/version={version}/gtfs.zip")["Body"].read()
-    return load_trip_geometries(zip_bytes, trip_ids)
+    return load_trip_geometries(download(version), trip_ids)
 
 
 def build_day(s3, bucket: str, service_date: date, out_dir: Path) -> dict[str, Path]:

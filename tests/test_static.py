@@ -1,8 +1,9 @@
 import io
 import zipfile
+from datetime import date
 
 from tests.test_arrivals import at
-from transit.static import load_trip_geometries
+from transit.static import covers, load_trip_geometries
 
 
 def zip_of(files: dict[str, str]) -> bytes:
@@ -51,3 +52,15 @@ def test_loads_only_the_requested_trips_with_stops_projected_onto_the_shape():
 def test_trips_sharing_a_pattern_share_the_projection():
     got = load_trip_geometries(gtfs(), {"t1", "t2"})
     assert got["t1"].shape is got["t2"].shape
+
+
+def test_covers_matches_dbts_calendar_rule():
+    calendar = {"calendar.txt": "service_id,start_date,end_date\nwk,20261101,20261203\n"}
+    # exception_type 1 adds service on a date, 2 removes it.
+    dates = {"calendar_dates.txt": "service_id,date,exception_type\nwk,20261210,1\nwk,20261211,2\n"}
+    both = zip_of({**calendar, **dates})
+    days = (date(2026, 10, 31), date(2026, 11, 1), date(2026, 12, 3), date(2026, 12, 10), date(2026, 12, 11))
+    assert [covers(both, d) for d in days] == [False, True, True, True, False]
+    assert covers(zip_of(calendar), date(2026, 12, 3))
+    assert covers(zip_of(dates), date(2026, 12, 10))  # GTFS allows either file alone
+    assert not covers(zip_of({}), date(2026, 12, 3))
