@@ -2,10 +2,12 @@ import gzip
 import io
 import zipfile
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 
 import boto3
 import pyarrow.parquet as pq
 import pytest
+from google.api_core.exceptions import NotFound
 from moto import mock_aws
 
 from tests.feedgen import trip_update_feed, vehicle_feed
@@ -13,6 +15,7 @@ from tests.test_arrivals import at
 from tests.test_static import zip_of
 from transit import bq, daily
 from transit.collector import raw_key
+from transit.config import TZ
 
 BUCKET = "raw-bucket"
 DAY = date(2026, 12, 3)
@@ -360,3 +363,132 @@ def test_static_versions_are_listed_past_one_page(s3):
     for v in versions:
         s3.put_object(Bucket=BUCKET, Key=f"static/version={v}/gtfs.zip", Body=b"")
     assert daily._static_versions(s3, BUCKET) == versions
+
+
+class Warehouse:
+    """Remembers which dates raw.polls has rows for, as BigQuery would between runs."""
+
+    def __init__(self, polls=(), polls_exists=True):
+        self.polls = set(polls)
+        self.polls_exists = polls_exists
+        self.loaded = []  # dates, in the order their polls (the last table) were loaded
+        self.fail_on = set()
+        self.query_fails = False
+
+    def load_table_from_file(self, f, destination, job_config):
+        table, _, day = destination.partition("$")
+        if day and datetime.strptime(day, "%Y%m%d").date() in self.fail_on:
+            raise RuntimeError(f"load of {day} failed")
+        if table.endswith(".polls"):
+            assert job_config.write_disposition == "WRITE_TRUNCATE"
+            rows = pq.read_table(f).to_pylist()
+            self.loaded.append(datetime.strptime(day, "%Y%m%d").date())
+            self.polls_exists = True
+            self.polls |= {r["service_date"] for r in rows}
+        return FakeJob()
+
+    def query(self, sql, job_config=None):
+        if ".polls`" not in sql:
+            return FakeClient().query(sql)
+        if self.query_fails:
+            raise RuntimeError("query failed")
+        if not self.polls_exists:
+            raise NotFound("raw.polls")
+        rows = [{"service_date": d} for d in sorted(self.polls)]
+        return type("Q", (), {"result": lambda _: rows})()
+
+
+@pytest.fixture
+def run(s3, monkeypatch):
+    """Run the daily command at 07:00 Ottawa on Dec 6, so yesterday is Dec 5."""
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, 6, 7, tzinfo=TZ)
+
+    monkeypatch.setattr(daily, "datetime", Clock)
+    monkeypatch.setenv("RAW_BUCKET", BUCKET)
+    monkeypatch.setenv("BQ_PROJECT", "proj")
+
+    def run(warehouse, *argv):
+        monkeypatch.setattr("google.cloud.bigquery.Client", lambda project: warehouse)
+        daily.main(list(argv))
+
+    return run
+
+
+def dec(*days):
+    return [date(2026, 12, d) for d in days]
+
+
+def put_polls(s3, *days):
+    for day in days:
+        t = utc(2026, 12, day, 17)
+        put(s3, "vehicle_positions", t, vehicle_feed([], header_ts=int(t.timestamp())))
+
+
+def test_a_run_also_loads_missed_days_within_the_dbt_lookback(s3, run):
+    put_polls(s3, 1, 2, 3, 4, 5)
+    warehouse = Warehouse(polls=dec(1))
+    run(warehouse)
+    assert warehouse.loaded == dec(5, 3, 4)  # Dec 2 is past the lookback: dbt would not pick it up
+    run(warehouse)
+    assert warehouse.loaded == dec(5, 3, 4, 5)  # nothing left to recover; yesterday is replaced
+
+
+def test_dbt_lookback_matches_the_backfill():
+    project = (Path(__file__).parent.parent / "dbt/dbt_project.yml").read_text()
+    assert f"lookback_days: {daily.LOOKBACK_DAYS}\n" in project
+
+
+def test_an_explicit_date_loads_only_that_date(s3, run):
+    put_polls(s3, 2, 3, 4, 5)
+    warehouse = Warehouse()
+    run(warehouse, "--date", "2026-12-02")
+    assert warehouse.loaded == dec(2)
+
+
+def test_first_run_stops_at_the_first_raw_data(s3, run):
+    t = utc(2026, 12, 5, 2)  # 21:00 Dec 4 Ottawa, although S3 files it under dt=2026-12-05
+    put(s3, "vehicle_positions", t, vehicle_feed([], header_ts=int(t.timestamp())))
+    warehouse = Warehouse(polls_exists=False)
+    run(warehouse)
+    assert warehouse.loaded == dec(5, 4)
+
+
+def test_without_any_raw_data_only_yesterday_is_loaded(run):
+    warehouse = Warehouse(polls_exists=False)
+    run(warehouse)
+    assert warehouse.loaded == dec(5)
+
+
+def test_a_failed_missed_day_does_not_stop_the_others_but_fails_the_run(s3, run, capsys):
+    put_polls(s3, 3, 4, 5)
+    warehouse = Warehouse()
+    warehouse.fail_on = set(dec(3))
+    with pytest.raises(SystemExit) as exit:
+        run(warehouse)
+    assert exit.value.code == daily.EXIT_MISSED_DAY_FAILED
+    assert warehouse.loaded == dec(5, 4)
+    assert "load of 20261203 failed" in capsys.readouterr().err
+
+
+def test_a_failed_missed_day_check_still_loads_yesterday(s3, run):
+    put_polls(s3, 4, 5)
+    warehouse = Warehouse()
+    warehouse.query_fails = True
+    with pytest.raises(SystemExit) as exit:
+        run(warehouse)
+    assert exit.value.code == daily.EXIT_MISSED_DAY_FAILED
+    assert warehouse.loaded == dec(5)
+
+
+def test_a_failed_yesterday_is_an_ordinary_failure(s3, run):
+    put_polls(s3, 4, 5)
+    warehouse = Warehouse()
+    warehouse.fail_on = set(dec(5))
+    with pytest.raises(SystemExit) as exit:
+        run(warehouse)
+    assert exit.value.code == 1
+    assert warehouse.loaded == dec(4)

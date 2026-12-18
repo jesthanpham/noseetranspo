@@ -1,5 +1,6 @@
-# Every morning: load yesterday from S3 into BigQuery, run dbt (models + data-quality tests),
-# export the marts to JSON and publish the site. If dbt tests fail, the site keeps yesterday's data.
+# Every morning: load yesterday (and any recent day a run missed) from S3 into BigQuery, run dbt
+# (models + data-quality tests), export the marts to JSON and publish the site. If dbt tests fail,
+# the site keeps yesterday's data.
 name: Daily pipeline
 
 on:
@@ -8,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       date:
-        description: "Service date to (re)load, YYYY-MM-DD. Empty = yesterday."
+        description: "Service date to (re)load, YYYY-MM-DD. Empty = yesterday plus recent missed days."
         required: false
 
 permissions:
@@ -40,7 +41,14 @@ jobs:
           service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
 
       - name: Load S3 → BigQuery
-        run: uv run python -m transit.daily ${DAY:+--date "$DAY"}
+        id: load
+        # Exit code 3: yesterday loaded but an older missed day didn't. Publish yesterday anyway; the
+        # last step then fails the run.
+        run: |
+          code=0
+          uv run python -m transit.daily ${DAY:+--date "$DAY"} || code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          [ "$code" -eq 3 ] || exit "$code"
         env:
           DAY: ${{ inputs.date }}
 
@@ -62,3 +70,9 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Fail if a missed day could not be loaded
+        if: steps.load.outputs.code == '3'
+        run: |
+          echo "::error::A missed day could not be loaded. See the load step's log."
+          exit 1
