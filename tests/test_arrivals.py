@@ -186,3 +186,75 @@ def test_first_ping_at_a_loop_terminal_starts_on_the_first_leg():
     )
     pings = [ping(T0, 2, 3), ping(T0 + 60, 400), ping(T0 + 120, 800), ping(T0 + 180, 1000)]
     assert times(run(pings, loop)) == {"b": T0 + 75, "c": T0 + 150}
+
+
+# A 10 km road with nine stops, 1 km apart. A bus at 10 m/s reaches them at 100, 200, ... 900 s.
+LONG = geometry(line_shape((0, 0), (10000, 0)), [(i, f"s{i}", i * 1000.0) for i in range(1, 10)])
+ON_SCHEDULE = {f"s{i}": T0 + i * 100 for i in range(1, 10)}
+
+
+def drive(vehicle, start_s, seconds, from_m=0, **kwargs):
+    """One ping a minute from a bus moving at 10 m/s."""
+    return [
+        ping(T0 + start_s + s, from_m + 10 * s, vehicle=vehicle, **kwargs) for s in range(0, seconds + 1, 60)
+    ]
+
+
+def earliest(arrivals):
+    """The daily job's rule: one arrival per stop, the earliest."""
+    return {s: min(a.arrived_at for a in arrivals if a.stop_id == s) for s in {a.stop_id for a in arrivals}}
+
+
+def test_second_bus_parked_at_the_start_does_not_erase_the_trip():
+    parked = [ping(T0 + s, 0, vehicle="v2") for s in range(0, 961, 60)]
+    assert earliest(run(drive("v1", 0, 960) + parked, LONG)) == ON_SCHEDULE
+
+
+def test_second_bus_trailing_behind_does_not_delay_the_first():
+    arrivals = run(drive("v1", 0, 960) + drive("v2", 330, 960), LONG)
+    assert earliest(arrivals) == ON_SCHEDULE
+    assert [a.arrived_at for a in arrivals if a.stop_id == "s9"] == [T0 + 900, T0 + 1230]
+
+
+def test_replacement_bus_does_not_invent_arrivals_between_the_two_buses():
+    # v1 stops reporting at 3600 m; v2 takes over a minute later at 5400 m. Nobody saw s4 or s5.
+    pings = drive("v1", 0, 360) + drive("v2", 420, 420, from_m=5400)
+    assert earliest(run(pings, LONG)) == {
+        "s1": T0 + 100,
+        "s2": T0 + 200,
+        "s3": T0 + 300,
+        "s6": T0 + 480,
+        "s7": T0 + 580,
+        "s8": T0 + 680,
+        "s9": T0 + 780,
+    }
+
+
+def test_pings_without_a_vehicle_id_still_make_one_track():
+    assert times(run(drive("", 0, 960), LONG)) == ON_SCHEDULE
+
+
+def test_pings_missing_the_vehicle_id_join_the_trips_only_bus():
+    # Every other ping lost its id: alone, each half would interpolate over two-minute legs.
+    pings = [
+        ping(T0, 100),
+        ping(T0 + 60, 400, vehicle=""),
+        ping(T0 + 120, 1000),
+        ping(T0 + 180, 2000, vehicle=""),
+        ping(T0 + 240, 3000),
+    ]
+    arrivals = run(pings)
+    assert len(arrivals) == 3
+    assert times(arrivals) == {"b": T0 + 70, "c": T0 + 150, "d": T0 + 234}
+
+
+def test_pings_missing_the_vehicle_id_are_kept_apart_when_the_trip_has_two_buses():
+    parked = [ping(T0 + s, 0, vehicle="") for s in range(0, 961, 60)]
+    pings = drive("v1", 0, 960) + drive("v2", 330, 960) + parked
+    assert earliest(run(pings, LONG)) == ON_SCHEDULE
+
+
+def test_missing_start_date_is_dated_by_the_trips_first_ping_even_for_a_later_bus():
+    late = 5 * 3600 - 300  # 23:55 Ottawa on Dec 3; the second bus starts after midnight
+    pings = drive("v1", late, 240, start=None) + drive("v2", late + 600, 240, start=None)
+    assert {a.service_date for a in run(pings, LONG)} == {date(2026, 12, 3)}
