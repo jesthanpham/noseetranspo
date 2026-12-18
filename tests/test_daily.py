@@ -43,7 +43,7 @@ def vp(ts, north_m, start="20261203", trip="t1"):
     )
 
 
-def geo_zip():
+def geo_zip(extra=None):
     """One 3 km straight route with stops at 0, 500 and 1500 m, used by trips t1 and t9."""
     pts = "".join(f"s1,{at(m)[0]},{at(m)[1]},{i}\n" for i, m in enumerate((0, 3000)))
     stops = "".join(f"{sid},{at(m)[0]},{at(m)[1]}\n" for sid, m in (("a", 0), ("b", 500), ("c", 1500)))
@@ -53,6 +53,7 @@ def geo_zip():
             "shapes.txt": "shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence\n" + pts,
             "stops.txt": "stop_id,stop_lat,stop_lon\n" + stops,
             "stop_times.txt": "trip_id,stop_id,stop_sequence\nt1,a,1\nt1,b,2\nt1,c,3\nt9,a,1\nt9,b,2\n",
+            **(extra or {}),
         }
     )
 
@@ -279,13 +280,33 @@ def test_arrivals_are_unique_per_trip_and_stop(s3, tmp_path):
     assert [(a["trip_id"], a["stop_sequence"]) for a in arrivals] == [("t1", 2)]
 
 
-def test_uses_the_newest_static_version_fetched_on_or_before_the_day():
+def test_uses_the_newest_static_version_that_covers_the_day(capsys):
+    versions = ["20261101-aaaaaaaa", "20261202-bbbbbbbb", "20261203-cccccccc", "20261210-dddddddd"]
+    # cccccccc was published early (it starts later), dddddddd was fetched after the day.
+    covering = {"20261101-aaaaaaaa", "20261202-bbbbbbbb", "20261210-dddddddd"}
+    assert daily.static_version_for(versions, DAY, covering.__contains__) == "20261202-bbbbbbbb"
+    assert capsys.readouterr().out == ""
+
+
+def test_static_version_falls_back_like_dbt_when_none_covers_the_day(capsys):
     versions = ["20261101-aaaaaaaa", "20261203-bbbbbbbb", "20261210-cccccccc"]
-    assert daily.static_version_for(versions, DAY) == "20261203-bbbbbbbb"
-    assert (
-        daily.static_version_for(versions, date(2026, 10, 1)) == "20261101-aaaaaaaa"
-    )  # none earlier: oldest
-    assert daily.static_version_for([], DAY) is None
+    # Newest fetched on or before the day, then the oldest.
+    assert daily.static_version_for(versions, DAY, lambda v: False) == "20261203-bbbbbbbb"
+    assert daily.static_version_for(versions, date(2026, 10, 1), lambda v: True) == "20261101-aaaaaaaa"
+    assert capsys.readouterr().out.count("no static schedule") == 2
+    assert daily.static_version_for([], DAY, lambda v: True) is None
+
+
+def test_a_schedule_published_early_is_not_measured_against(s3, tmp_path):
+    calendar = "service_id,start_date,end_date\nwk,{},{}\n"
+    put_static(s3, "20261101-aaaaaaaa", geo_zip({"calendar.txt": calendar.format(20261101, 20261220)}))
+    # The January schedule, already fetched on Dec 2, no longer has trip t1.
+    future = {"calendar.txt": calendar.format(20261221, 20270401), "trips.txt": "trip_id,shape_id\nt100,s1\n"}
+    put_static(s3, "20261202-bbbbbbbb", geo_zip(future))
+    for minute, north in ((0, 400), (1, 600)):
+        t = utc(2026, 12, 4, 0, minute)
+        put(s3, "vehicle_positions", t, vp(t, north))
+    assert pq.read_table(daily.build_day(s3, BUCKET, DAY, tmp_path)["arrivals"]).num_rows == 1
 
 
 def test_trips_seen_lists_every_trip_with_pings_even_without_arrivals(s3, tmp_path):
