@@ -1,6 +1,6 @@
 -- Whole-network numbers per service day. Ghost and cancellation shares are published only for
--- days that are complete and whose arrivals mostly matched the schedule; otherwise a collector gap
--- or a schedule mismatch would look like buses that never showed up.
+-- days that are complete and whose arrivals and trips mostly matched the schedule; otherwise a
+-- collector gap or a schedule mismatch would look like buses that never showed up.
 with lateness as (
     select
         service_date,
@@ -29,6 +29,19 @@ match_rate as (
     group by a.service_date
 ),
 
+-- The arrival match rate can't see a trip whose id isn't in the schedule at all: it only counts
+-- arrivals at scheduled timepoints. Those trips are counted here.
+trip_match as (
+    select
+        v.service_date,
+        safe_divide(countif(s.trip_id is not null), count(*)) as trip_match_rate
+    from (select distinct service_date, trip_id from {{ ref('stg_trips_seen') }}) as v
+    left join (select distinct service_date, trip_id from {{ ref('int_scheduled_trips') }}) as s
+        on s.service_date = v.service_date
+        and s.trip_id = v.trip_id
+    group by v.service_date
+),
+
 joined as (
     select
         l.service_date,
@@ -41,16 +54,21 @@ joined as (
         g.canceled_trips,
         g.canceled_pct,
         m.schedule_match_rate,
-        coalesce(c.complete, false) as complete
+        t.trip_match_rate,
+        coalesce(c.complete, false) as complete,
+        -- A missing rate (nothing to match, for example no trips seen) counts as 0: not reliable.
+        coalesce(c.complete, false)
+            and coalesce(m.schedule_match_rate, 0) >= 0.8
+            and coalesce(t.trip_match_rate, 0) >= 0.8 as trip_counts_reliable
     from lateness as l
     left join {{ ref('ghost_trips_daily') }} as g using (service_date)
     left join {{ ref('int_day_completeness') }} as c using (service_date)
     left join match_rate as m using (service_date)
+    left join trip_match as t using (service_date)
 )
 
 select
     * except (ghost_pct, canceled_pct),
-    complete and coalesce(schedule_match_rate, 0) >= 0.8 as trip_counts_reliable,
-    if(complete and coalesce(schedule_match_rate, 0) >= 0.8, ghost_pct, null) as ghost_pct,
-    if(complete and coalesce(schedule_match_rate, 0) >= 0.8, canceled_pct, null) as canceled_pct
+    if(trip_counts_reliable, ghost_pct, null) as ghost_pct,
+    if(trip_counts_reliable, canceled_pct, null) as canceled_pct
 from joined
