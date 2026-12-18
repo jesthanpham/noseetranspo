@@ -22,33 +22,35 @@
     <h3>On time</h3>
     <p>An arrival is <strong>on time</strong> if it's between 1 minute early and 5 minutes late.
       We only count <em>timepoint</em> stops, the stops the schedule gives exact times for, and not a trip's first stop,
-      where buses wait before leaving.</p>
+      where vehicles wait before leaving.</p>
 
     <h3>Average minutes late</h3>
     <p>The average lateness across all timepoint arrivals. Early arrivals count as 0 minutes late,
-      so an early bus can't cancel out a late one.</p>
+      so an early bus can't cancel out a late one. The headline covers buses and the O-Train together.</p>
 
-    <h3>When a bus "arrived"</h3>
-    <p>The feed tells us where each bus is every minute, but not which stop it is at. So we lay each
-      position onto the trip's route line and measure how far along the route the bus is. A stop's arrival time
+    <h3>When a bus or train "arrived"</h3>
+    <p>The feed tells us where each vehicle is every minute, but not which stop it is at. So we lay each
+      position onto the trip's route line and measure how far along the route the vehicle is. A stop's arrival time
       is worked out from the last position before the stop and the first position at or after it, assuming steady
       speed in between. If those two positions are more than 3 minutes apart, or one is missing, that stop
-      gets no arrival. Accuracy depends on how often the feed updates: a bus that stopped between two
+      gets no arrival. Accuracy depends on how often the feed updates: a vehicle that stopped between two
       positions can be off by up to about half a minute, and stops passed during a long gap are left out, not guessed.
-      Positions more than 100 m from the route are ignored, and so are small backward jumps. If a position lands well behind the one before it but fits the one before that, the earlier one was a one-off GPS jump ahead and is thrown away.</p>
+      Positions more than 100 m from the route are ignored, and so are small backward jumps. If a position lands well behind the one before it but fits the one before that, the earlier one was a one-off GPS jump ahead and is thrown away.
+      If two vehicles report the same trip, we follow each one separately and count the earliest arrival at each stop.</p>
 
     <h3>Ghost buses</h3>
     <p>A <strong>ghost bus</strong> is a scheduled trip with no vehicle positions at all that day, and that wasn't
       announced as cancelled. A trip we saw but couldn't time at some stops is not a ghost.
       It may have been a no-show, or it may have run with its tracker off.
       Ghost buses are reported on their own and are not counted as on time or late.
-      Announced cancellations are counted separately. We only publish these numbers for days with complete data,
-      where most arrivals matched the schedule, so our own gaps don't show up as missing buses.</p>
+      Announced cancellations are counted separately. We only publish these shares for days with complete data,
+      where at least 80% of arrivals at timepoints and at least 80% of the trips we saw matched the schedule, so our own gaps don't show up as missing buses.</p>
 
     <h3>Missing data</h3>
     <p>Sometimes our collector misses minutes. A day is marked <strong>incomplete</strong> if we missed
       more than 30 minutes in total, or more than 10 minutes in a row during rush hour (7–9 a.m. or 3–6 p.m.).
-      If the feed stops updating, those minutes count as missed too.
+      If the feed stops updating, or a saved file can't be read, those minutes count as missed too.
+      If a daily run fails, the next one also loads whatever is missing from the last 3 days.
       Incomplete days still show, with a note, but they're left out of weekly rankings.</p>
 
     <h3>The fine print</h3>
