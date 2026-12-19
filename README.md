@@ -86,8 +86,10 @@ every day it isn't running is history the site can never get back.
 
 ## Cost
 
-Designed to cost cents a month: Lambda is inside its always-free allowance (about 43,000
-invocations a month per feed), S3 holds a few GB, and BigQuery stays inside its free 10 GB of
+Designed to cost cents a month: Lambda is inside its always-free allowance (one collector
+invocation a minute polls every feed, about 43,200 invocations a month in all, plus one snapshot a day,
+against 1 million free requests; even if every run lasted the full 30-second timeout at 256 MB, that is
+about 324,000 GB-seconds against 400,000 free), S3 holds a few GB, and BigQuery stays inside its free 10 GB of
 storage and 1 TB of queries per month. Budgets on both clouds email at the first sign of spend.
 dbt's `pipeline_cost` model tracks BigQuery bytes billed per day.
 
