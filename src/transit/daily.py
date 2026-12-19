@@ -11,6 +11,7 @@ import os
 import sys
 import tempfile
 import traceback
+import zipfile
 import zlib
 from collections.abc import Callable, Iterator
 from dataclasses import asdict
@@ -178,17 +179,41 @@ def static_version_for(
     return fallback
 
 
+# What reading a damaged zip raises. A failed download is not in this list: that one fails the day.
+_UNREADABLE_ZIP = (zipfile.BadZipFile, KeyError, ValueError, EOFError, zlib.error)
+
+
 def _geometries(s3, bucket: str, service_date: date, trip_ids: set[str]):
     @lru_cache(maxsize=1)  # the version that covers the day is the last one downloaded
     def download(version: str) -> bytes:
         return s3.get_object(Bucket=bucket, Key=f"static/version={version}/gtfs.zip")["Body"].read()
 
+    unreadable: set[str] = set()
+
+    def covers_day(version: str) -> bool:
+        data = download(version)
+        try:
+            return covers(data, service_date)
+        except _UNREADABLE_ZIP:
+            print(f"static schedule {version} is unreadable: using an older one")
+            unreadable.add(version)
+            return False
+
     versions = _static_versions(s3, bucket) if trip_ids else []
-    version = static_version_for(versions, service_date, lambda v: covers(download(v), service_date))
-    if version is None:
-        print("no trips seen or no static schedule available: no arrivals can be inferred")
-        return {}
-    return load_trip_geometries(download(version), trip_ids)
+    # An unreadable version was never loaded into BigQuery (daily skips it), so dbt measures the day
+    # against an older schedule. Do the same here, so arrivals and dbt agree. If that older schedule
+    # doesn't match the day's trips, dbt's trip match rates withhold the ghost and cancellation shares.
+    while True:
+        version = static_version_for([v for v in versions if v not in unreadable], service_date, covers_day)
+        if version is None:
+            print("no trips seen or no readable static schedule available: no arrivals can be inferred")
+            return {}
+        data = download(version)
+        try:
+            return load_trip_geometries(data, trip_ids)
+        except _UNREADABLE_ZIP:
+            print(f"static schedule {version} is unreadable: using an older one")
+            unreadable.add(version)
 
 
 def build_day(s3, bucket: str, service_date: date, out_dir: Path) -> dict[str, Path]:
@@ -277,16 +302,25 @@ def _static_versions(s3, bucket: str) -> list[str]:
     )
 
 
-def load_new_static_versions(s3, bucket: str, client, dataset: str) -> list[str]:
-    """Load static schedule versions BigQuery doesn't have yet. Only those are downloaded."""
+def load_new_static_versions(s3, bucket: str, client, dataset: str) -> tuple[list[str], list[str]]:
+    """Load static schedule versions BigQuery doesn't have yet. Only those are downloaded.
+    Returns (loaded, skipped). A version whose zip is unreadable is logged and skipped, and is not
+    recorded as loaded, so every run retries it. Download and BigQuery errors still raise."""
     from transit import bq
 
     loaded = bq.loaded_versions(client, dataset)
     new = [v for v in _static_versions(s3, bucket) if v not in loaded]
+    done, skipped = [], []
     for version in new:
         zip_bytes = s3.get_object(Bucket=bucket, Key=f"static/version={version}/gtfs.zip")["Body"].read()
-        bq.load_static_version(client, dataset, zip_bytes, version)
-    return new
+        try:
+            bq.load_static_version(client, dataset, zip_bytes, version)
+        except bq.BadStaticVersion as e:
+            print(f"skipping unreadable static schedule version {e}")
+            skipped.append(version)
+        else:
+            done.append(version)
+    return done, skipped
 
 
 def _first_raw_date(s3, bucket: str) -> date | None:
@@ -335,8 +369,21 @@ def load_day(s3, bucket: str, client, dataset: str, service_date: date) -> None:
             print(f"loaded {name} for {service_date}: {pq.read_metadata(path).num_rows} rows")
 
 
-def load_yesterday_and_missed(s3, bucket: str, client, dataset: str) -> None:
-    """Try every day even if one fails, then exit with an error if any did."""
+def _exit_if_flagged(failed: list, skipped_versions: list[str], yesterday_failed: bool) -> None:
+    """Exit nonzero if anything failed or was skipped. Code 3 means yesterday did load, so the
+    workflow publishes before failing the run."""
+    if skipped_versions:
+        print(f"static schedule versions skipped: {', '.join(skipped_versions)}")
+    if failed:
+        print(f"failed: {', '.join(map(str, failed))}")
+    if failed or skipped_versions:
+        sys.exit(1 if yesterday_failed else EXIT_MISSED_DAY_FAILED)
+
+
+def load_yesterday_and_missed(
+    s3, bucket: str, client, dataset: str, skipped_versions: list[str] = ()
+) -> None:
+    """Try every day even if one fails, then exit with an error if any did, or a version was skipped."""
     yesterday = datetime.now(TZ).date() - timedelta(days=1)
     failed = []
     try:
@@ -350,9 +397,7 @@ def load_yesterday_and_missed(s3, bucket: str, client, dataset: str) -> None:
         except Exception:  # noqa: BLE001 - the other days must still load
             traceback.print_exc()
             failed.append(day)
-    if failed:
-        print(f"failed: {', '.join(map(str, failed))}")
-        sys.exit(1 if yesterday in failed else EXIT_MISSED_DAY_FAILED)
+    _exit_if_flagged(failed, list(skipped_versions), yesterday in failed)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -366,13 +411,15 @@ def main(argv: list[str] | None = None) -> None:
     dataset = f"{os.environ['BQ_PROJECT']}.{os.environ.get('BQ_RAW_DATASET', 'raw')}"
     s3, client = boto3.client("s3"), bigquery.Client(project=os.environ["BQ_PROJECT"])
 
-    for version in load_new_static_versions(s3, bucket, client, dataset):
+    loaded, skipped = load_new_static_versions(s3, bucket, client, dataset)
+    for version in loaded:
         print(f"loaded static version {version}")
 
     if args.date:
         load_day(s3, bucket, client, dataset, args.date)
+        _exit_if_flagged([], skipped, False)
     else:
-        load_yesterday_and_missed(s3, bucket, client, dataset)
+        load_yesterday_and_missed(s3, bucket, client, dataset, skipped)
 
 
 if __name__ == "__main__":

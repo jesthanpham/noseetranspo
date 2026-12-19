@@ -354,7 +354,7 @@ def test_only_unloaded_static_versions_are_downloaded(s3):
     for v in ("20261201-aaaaaaaa", "20261203-bbbbbbbb"):
         s3.put_object(Bucket=BUCKET, Key=f"static/version={v}/gtfs.zip", Body=gtfs_zip())
     client = RecordingClient(loaded={"20261201-aaaaaaaa"})
-    assert daily.load_new_static_versions(s3, BUCKET, client, "proj.raw") == ["20261203-bbbbbbbb"]
+    assert daily.load_new_static_versions(s3, BUCKET, client, "proj.raw") == (["20261203-bbbbbbbb"], [])
 
 
 def test_static_versions_are_listed_past_one_page(s3):
@@ -374,9 +374,11 @@ class Warehouse:
         self.loaded = []  # dates, in the order their polls (the last table) were loaded
         self.fail_on = set()
         self.query_fails = False
+        self.destinations = []  # every table loaded, partition suffix removed
 
     def load_table_from_file(self, f, destination, job_config):
         table, _, day = destination.partition("$")
+        self.destinations.append(table)
         if day and datetime.strptime(day, "%Y%m%d").date() in self.fail_on:
             raise RuntimeError(f"load of {day} failed")
         if table.endswith(".polls"):
@@ -492,3 +494,118 @@ def test_a_failed_yesterday_is_an_ordinary_failure(s3, run):
         run(warehouse)
     assert exit.value.code == 1
     assert warehouse.loaded == dec(4)
+
+
+def corrupt_deflate_zip():
+    """Opens fine, but reading a member raises zlib.error rather than BadZipFile."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr(
+            "routes.txt", "route_id,route_short_name\n" + "\n".join(f"{i},{i * 7919}" for i in range(2000))
+        )
+    data = bytearray(buf.getvalue())
+    for i in range(40, 70):
+        data[i] ^= 0xFF
+    return bytes(data)
+
+
+BAD_ZIPS = {
+    "not a zip": b"not a zip",
+    "empty": b"",
+    "truncated": gtfs_zip()[:-40],
+    "corrupt deflate stream": corrupt_deflate_zip(),
+    "undecodable csv": zip_of({"routes.txt": b"route_id\n\xff\xfe\n"}),
+}
+
+
+@pytest.mark.parametrize("body", BAD_ZIPS.values(), ids=BAD_ZIPS.keys())
+def test_an_unreadable_static_zip_is_rejected_before_anything_is_written(body):
+    client = RecordingClient()
+    with pytest.raises(bq.BadStaticVersion):
+        bq.load_static_version(client, "proj.raw", body, "20261203-abcd1234")
+    assert client.loads == [] and not [q for q in client.sql if q.startswith("delete")]
+
+
+def test_an_unreadable_version_is_skipped_and_the_others_still_load(s3, capsys):
+    s3.put_object(Bucket=BUCKET, Key="static/version=20261201-aaaaaaaa/gtfs.zip", Body=b"not a zip")
+    s3.put_object(Bucket=BUCKET, Key="static/version=20261203-bbbbbbbb/gtfs.zip", Body=gtfs_zip())
+    client = RecordingClient()
+    loaded, skipped = daily.load_new_static_versions(s3, BUCKET, client, "proj.raw")
+    assert (loaded, skipped) == (["20261203-bbbbbbbb"], ["20261201-aaaaaaaa"])
+    assert "20261201-aaaaaaaa" in capsys.readouterr().out
+    versions_table = [d for d, *_ in client.loads if d.endswith("static_versions")]
+    assert len(versions_table) == 1  # only the good version is recorded as loaded
+
+
+def test_a_warehouse_outage_while_loading_a_version_still_fails_the_run(s3):
+    s3.put_object(Bucket=BUCKET, Key="static/version=20261203-bbbbbbbb/gtfs.zip", Body=gtfs_zip())
+
+    class Down(FakeClient):
+        def load_table_from_file(self, f, destination, job_config):
+            raise ConnectionError("BigQuery unreachable")
+
+    with pytest.raises(ConnectionError):
+        daily.load_new_static_versions(s3, BUCKET, Down(), "proj.raw")
+
+
+def test_a_bad_static_version_does_not_stop_yesterday_but_flags_the_run(s3, run, capsys):
+    put_polls(s3, 4, 5)
+    s3.put_object(Bucket=BUCKET, Key="static/version=20261201-aaaaaaaa/gtfs.zip", Body=gtfs_zip())
+    s3.put_object(Bucket=BUCKET, Key="static/version=20261202-bbbbbbbb/gtfs.zip", Body=b"not a zip")
+    warehouse = Warehouse()
+    with pytest.raises(SystemExit) as exit:
+        run(warehouse)
+    assert exit.value.code == daily.EXIT_MISSED_DAY_FAILED  # published, then the run is marked failed
+    assert warehouse.loaded == dec(5, 4)
+    assert "static schedule versions skipped: 20261202-bbbbbbbb" in capsys.readouterr().out
+
+
+def test_a_bad_static_version_does_not_stop_an_explicit_date(s3, run):
+    put_polls(s3, 4)
+    s3.put_object(Bucket=BUCKET, Key="static/version=20261202-bbbbbbbb/gtfs.zip", Body=b"not a zip")
+    warehouse = Warehouse()
+    with pytest.raises(SystemExit) as exit:
+        run(warehouse, "--date", "2026-12-04")
+    assert exit.value.code == daily.EXIT_MISSED_DAY_FAILED
+    assert warehouse.loaded == dec(4)
+
+
+def test_a_failed_yesterday_stays_an_ordinary_failure_when_a_version_was_skipped(s3, run):
+    put_polls(s3, 5)
+    s3.put_object(Bucket=BUCKET, Key="static/version=20261202-bbbbbbbb/gtfs.zip", Body=b"not a zip")
+    warehouse = Warehouse()
+    warehouse.fail_on = set(dec(5))
+    with pytest.raises(SystemExit) as exit:
+        run(warehouse)
+    assert exit.value.code == 1
+
+
+def test_a_clean_run_with_static_versions_does_not_fail(s3, run):
+    put_polls(s3, 5)
+    s3.put_object(Bucket=BUCKET, Key="static/version=20261201-aaaaaaaa/gtfs.zip", Body=gtfs_zip())
+    warehouse = Warehouse()
+    run(warehouse)
+    assert warehouse.loaded == dec(5)
+    assert "proj.raw.static_versions" in warehouse.destinations
+
+
+def test_a_day_uses_the_older_schedule_when_the_newer_one_is_unreadable(s3, tmp_path, capsys):
+    # The same schedule dbt will use: the unreadable version is not in BigQuery, so it falls back too.
+    put_static(s3, "20261101-aaaaaaaa")
+    put_static(s3, "20261202-bbbbbbbb", body=b"not a zip")
+    for minute, north in ((0, 400), (1, 600)):
+        t = utc(2026, 12, 4, 0, minute)
+        put(s3, "vehicle_positions", t, vp(t, north))
+    paths = daily.build_day(s3, BUCKET, DAY, tmp_path)
+    assert pq.read_table(paths["arrivals"]).num_rows == 1
+    assert "20261202-bbbbbbbb" in capsys.readouterr().out
+
+
+def test_a_day_whose_only_schedule_is_unreadable_has_no_arrivals(s3, tmp_path):
+    put_static(s3, "20261202-bbbbbbbb", body=BAD_ZIPS["truncated"])
+    for minute, north in ((0, 400), (1, 600)):
+        t = utc(2026, 12, 4, 0, minute)
+        put(s3, "vehicle_positions", t, vp(t, north))
+    paths = daily.build_day(s3, BUCKET, DAY, tmp_path)
+    assert pq.read_table(paths["arrivals"]).num_rows == 0
+    assert pq.read_table(paths["trips_seen"]).num_rows == 1  # the day still loads
