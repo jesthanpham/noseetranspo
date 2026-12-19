@@ -3,6 +3,7 @@ re-running a day replaces it cleanly. Static schedule versions are appended once
 
 import io
 import zipfile
+import zlib
 from datetime import date
 from pathlib import Path
 
@@ -59,26 +60,47 @@ def _read_gtfs_csv(raw: bytes) -> pa.Table:
     ).rename_columns(names)
 
 
+class BadStaticVersion(Exception):
+    """The zip itself is unusable (corrupt, truncated, undecodable). Nothing has been written to BigQuery."""
+
+
+def _static_tables(zip_bytes: bytes, version: str) -> list[tuple[str, pa.Table]]:
+    """Read every GTFS file we load before anything is written, so a bad zip can't leave a partial load."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(zip_bytes)) as z:
+            present = set(z.namelist())
+            tables = []
+            for name in STATIC_FILES:
+                if f"{name}.txt" in present:
+                    table = _read_gtfs_csv(z.read(f"{name}.txt"))
+                    column = pa.array([version] * table.num_rows, pa.string())
+                    tables.append((name, table.append_column("feed_version", column)))
+        return tables
+    except (
+        zipfile.BadZipFile,
+        zlib.error,
+        ValueError,
+        EOFError,
+        pa.ArrowException,
+    ) as e:  # ValueError: bad CSV text
+        raise BadStaticVersion(f"{version}: {type(e).__name__}: {e}") from e
+
+
 def load_static_version(client, dataset: str, zip_bytes: bytes, version: str) -> bool:
     """Append each GTFS file to raw.static_<name> with a feed_version column. Returns False if the
-    version was already loaded."""
+    version was already loaded. Raises BadStaticVersion, having written nothing, if the zip is unreadable."""
     if version in loaded_versions(client, dataset):
         return False
+    tables = _static_tables(zip_bytes, version)
+    fetched = date(int(version[:4]), int(version[4:6]), int(version[6:8]))
     # A load that failed halfway left some files appended: remove them so a retry can't duplicate rows.
     for name in STATIC_FILES:
         try:
             client.query(f"delete from `{dataset}.static_{name}` where feed_version = '{version}'").result()
         except NotFound:
             pass
-    with zipfile.ZipFile(io.BytesIO(zip_bytes)) as z:
-        present = set(z.namelist())
-        for name in STATIC_FILES:
-            if f"{name}.txt" not in present:
-                continue
-            table = _read_gtfs_csv(z.read(f"{name}.txt"))
-            table = table.append_column("feed_version", pa.array([version] * table.num_rows, pa.string()))
-            _append_parquet(client, f"{dataset}.static_{name}", table)
-    fetched = date(int(version[:4]), int(version[4:6]), int(version[6:8]))
+    for name, table in tables:
+        _append_parquet(client, f"{dataset}.static_{name}", table)
     _append_parquet(
         client,
         f"{dataset}.static_versions",

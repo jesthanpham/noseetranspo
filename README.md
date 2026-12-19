@@ -31,7 +31,7 @@ flowchart LR
 
 | Part | Where | What it does |
 |---|---|---|
-| Collector | `src/transit/collector.py` | Polls each GTFS-realtime feed every minute and saves the raw response to S3. A failed poll writes nothing and counts as a `PollFailed` metric. |
+| Collector | `src/transit/collector.py` | Polls each GTFS-realtime feed every minute and saves the raw response to S3. A failed poll writes nothing and counts as a `PollFailed` metric. A feed whose own timestamp is more than 3 minutes old (or missing) is still saved, but counts as `PollFailed` too, so the polls-low alarm catches a feed stuck on an old snapshot. |
 | Snapshot | `src/transit/snapshot.py` | Downloads the static schedule daily and keeps a new version whenever it changes, so each day is compared with the schedule in effect that day. |
 | Daily batch | `src/transit/daily.py`, `arrivals.py`, `bq.py` | Parses one service day of raw files, works out when each trip reached each stop from its GPS positions along the route shape, and loads date partitions into BigQuery. Also loads recent days an earlier run missed. |
 | Models | `dbt/` | Lateness per stop arrival (incremental), ghost buses, collector completeness, the marts the site reads, and BigQuery cost tracking. |
@@ -84,10 +84,26 @@ dbt runs through `uvx` in its own environment, because dbt-bigquery's protobuf p
 See [docs/setup.md](docs/setup.md). The order matters: the collector goes live first, because
 every day it isn't running is history the site can never get back.
 
+## Is the site still updating?
+
+The `Site freshness check` workflow runs daily at 14:43 UTC (09:43 or 10:43 Toronto), about three and a
+half hours after the pipeline starts. It runs `scripts/check_site_fresh.py`, which reads the live
+`/data/summary.json` and fails if `latest.service_date` is more than one day before today's date in
+Toronto, or if the file is missing, unreachable or malformed. A healthy site is one day behind (the
+pipeline publishes yesterday), so two days means the morning's run did not publish. A failed
+scheduled workflow emails the repository owner. It uses no secrets and read-only permissions, touches
+nothing under `src/`, and can also be run by hand from the Actions tab.
+
+It runs on the same GitHub scheduler as the pipeline, so it cannot notice that scheduler being down
+altogether: then neither runs and no email is sent. It catches a pipeline that fails silently, a
+dropped pipeline run, and a site that stops publishing.
+
 ## Cost
 
-Designed to cost cents a month: Lambda is inside its always-free allowance (about 43,000
-invocations a month per feed), S3 holds a few GB, and BigQuery stays inside its free 10 GB of
+Designed to cost cents a month: Lambda is inside its always-free allowance (one collector
+invocation a minute polls every feed, about 43,200 invocations a month in all, plus one snapshot a day,
+against 1 million free requests; even if every run lasted the full 30-second timeout at 256 MB, that is
+about 324,000 GB-seconds against 400,000 free), S3 holds a few GB, and BigQuery stays inside its free 10 GB of
 storage and 1 TB of queries per month. Budgets on both clouds email at the first sign of spend.
 dbt's `pipeline_cost` model tracks BigQuery bytes billed per day.
 
@@ -99,7 +115,7 @@ been collected to measure them. `dbt build` runs 36 data tests on every load.
 - **Raw responses are kept unchanged in S3.** A parsing bug can be fixed and every past day rebuilt (`dbt build --full-refresh` after reloading with `python -m transit.daily --date ...`).
 - **BigQuery partitions are loaded with `WRITE_TRUNCATE`.** Re-running a day replaces it; it never doubles it. Rerunning the Daily pipeline workflow with a date also rebuilds the lateness model from that date (`--vars '{rebuild_from: YYYY-MM-DD}'`).
 - **A run without a date fills recent holes.** It loads yesterday, plus either of the two days before it that has raw data but never finished loading. If only an older day fails, yesterday is still published and the workflow then fails. Anything older needs a run with a date.
-- **Bad data doesn't stop the pipeline.** A 200 response that isn't a GTFS-realtime feed counts as a failed poll and isn't stored; a stored object that won't unzip or decode is skipped, counted in the log and treated as a missed minute; a malformed trip start date is treated as missing, so the trip is dated by its positions; a static download that isn't a GTFS zip is rejected.
+- **Bad data doesn't stop the pipeline.** A 200 response that isn't a GTFS-realtime feed counts as a failed poll and isn't stored; a stored object that won't unzip or decode is skipped, counted in the log and treated as a missed minute; a malformed trip start date is treated as missing, so the trip is dated by its positions; a static download that isn't a GTFS zip is rejected. A stored schedule zip that is corrupt is logged and skipped, not recorded as loaded, and retried on every run; the days still load, measured against the newest older schedule that is readable (as dbt does, since the skipped version never reaches BigQuery), and if that schedule doesn't match the day's trips the ghost and cancellation shares are withheld. The run then publishes and fails, like a missed day, so it is never silently green. A BigQuery or S3 outage still fails the run outright. To clear the failure, delete the bad `static/version=...` object, or fix it and reload the affected days with `--date`.
 - **The daily window reads from midnight on the service date to 6 a.m. the next day**, then keeps only rows for that service date, so late-night trips aren't cut off.
 - **A trip counts as seen if it has at least one vehicle position.** Raw positions are only kept in BigQuery for a recent window, so the daily job saves a small permanent `trips_seen` table (one row per trip with any ping), and ghost-bus history stays consistent.
 - **Stop distances come from the stops' map positions, not the schedule's `shape_dist_traveled`.** OC Transpo's values are in metres but drift 2-3% from distances measured along the route line, and are 0 for every O-Train stop. Each stop is laid onto the route line instead, so pings and stops use the same ruler.
