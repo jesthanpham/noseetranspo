@@ -2,13 +2,15 @@
 
 Raw responses are stored unchanged (gzipped) so any later parsing bug can be fixed by reprocessing.
 A failed poll writes nothing and is reported as a CloudWatch metric; it never raises, so one bad
-feed can't stop the others.
+feed can't stop the others. A stale feed (one whose own timestamp is old) is still stored, but it is
+reported as a failed poll, so the "polls low" alarm covers a feed stuck on an old snapshot.
 """
 
 import gzip
 import logging
 import os
 from datetime import UTC, datetime
+from enum import Enum
 
 import boto3
 import requests
@@ -17,12 +19,26 @@ from google.protobuf.message import DecodeError
 from google.transit import gtfs_realtime_pb2 as rt
 
 from transit.config import API_KEY_HEADER, API_KEY_PARAMETER, FeedConfig, load_feeds
+from transit.parse import header_timestamp
 
 log = logging.getLogger()
 log.setLevel(logging.INFO)
 
 TIMEOUT_SECONDS = 10
 METRIC_NAMESPACE = "Transit/Collector"
+
+# A feed is fresh if its header time is within 3 minutes of our request: the same rule as dbt's
+# stg_polls.is_fresh (180 seconds), so the alarm and the data's gap accounting agree. dbt also calls a
+# missing header time not fresh. Unlike dbt, a time more than 3 minutes in the future is not fresh
+# either: that is a broken clock, not a live feed. A little skew ahead is fine.
+FRESH_SECONDS = 180
+
+
+class Outcome(Enum):
+    STORED = "stored"  # fresh feed, saved: the only outcome counted as PollSucceeded
+    STALE = "stale"  # saved, but the feed's own timestamp is old, missing or in the future
+    FAILED = "failed"  # nothing saved
+
 
 _session = requests.Session()
 _api_key_cache: dict[str, str] = {}
@@ -33,24 +49,31 @@ def raw_key(feed: str, polled_at: datetime) -> str:
     return f"raw/feed={feed}/dt={t:%Y-%m-%d}/hour={t:%H}/{t:%Y%m%dT%H%M%SZ}.pb.gz"
 
 
-def poll_feed(feed: FeedConfig, api_key: str, s3, bucket: str, now: datetime, session) -> bool:
+def poll_feed(feed: FeedConfig, api_key: str, s3, bucket: str, now: datetime, session) -> Outcome:
     try:
         resp = session.get(feed.url, headers={API_KEY_HEADER: api_key}, timeout=TIMEOUT_SECONDS)
     except OSError as e:  # requests errors subclass OSError: network errors, timeouts
         log.warning("poll failed feed=%s error=%s", feed.name, e)
-        return False
+        return Outcome.FAILED
     if resp.status_code != 200 or not resp.content:
         log.warning("poll failed feed=%s status=%s bytes=%d", feed.name, resp.status_code, len(resp.content))
-        return False
+        return Outcome.FAILED
     if not is_gtfs_realtime(resp.content):
         log.warning("poll failed feed=%s: body is not a GTFS-realtime feed", feed.name)
-        return False
+        return Outcome.FAILED
     try:
         s3.put_object(Bucket=bucket, Key=raw_key(feed.name, now), Body=gzip.compress(resp.content))
     except (BotoCoreError, ClientError) as e:  # the poll worked but nothing was saved: still a miss
         log.warning("poll failed feed=%s: S3 write failed: %s", feed.name, e)
-        return False
-    return True
+        return Outcome.FAILED
+    ts = header_timestamp(resp.content)
+    if ts is None or abs(now.timestamp() - ts) > FRESH_SECONDS:
+        # Stored anyway (the raw bytes are cheap and the daily batch records the feed time), but not
+        # a success: no retry, no extra request, just a missing PollSucceeded.
+        age = "missing" if ts is None else f"{now.timestamp() - ts:.0f}s"
+        log.warning("poll stale feed=%s: header timestamp age=%s", feed.name, age)
+        return Outcome.STALE
+    return Outcome.STORED
 
 
 def is_gtfs_realtime(body: bytes) -> bool:
@@ -78,6 +101,7 @@ def handler(event, context) -> dict:
     now = datetime.now(UTC)
 
     results = {f.name: poll_feed(f, api_key, s3, bucket, now, _session) for f in feeds}
+    stored = {name: outcome is Outcome.STORED for name, outcome in results.items()}
     cloudwatch.put_metric_data(
         Namespace=METRIC_NAMESPACE,
         MetricData=[
@@ -87,10 +111,10 @@ def handler(event, context) -> dict:
                 "Value": 1,
                 "Unit": "Count",
             }
-            for name, ok in results.items()
+            for name, ok in stored.items()
         ],
     )
-    ok = sum(results.values())
-    if not ok:
+    ok = sum(stored.values())
+    if not ok and Outcome.FAILED in results.values():  # a stale feed doesn't mean the key is wrong
         _api_key_cache.clear()  # if the key was changed, the next run reads the new one
     return {"ok": ok, "failed": len(results) - ok}

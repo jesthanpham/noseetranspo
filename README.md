@@ -31,7 +31,7 @@ flowchart LR
 
 | Part | Where | What it does |
 |---|---|---|
-| Collector | `src/transit/collector.py` | Polls each GTFS-realtime feed every minute and saves the raw response to S3. A failed poll writes nothing and counts as a `PollFailed` metric. |
+| Collector | `src/transit/collector.py` | Polls each GTFS-realtime feed every minute and saves the raw response to S3. A failed poll writes nothing and counts as a `PollFailed` metric. A feed whose own timestamp is more than 3 minutes old (or missing) is still saved, but counts as `PollFailed` too, so the polls-low alarm catches a feed stuck on an old snapshot. |
 | Snapshot | `src/transit/snapshot.py` | Downloads the static schedule daily and keeps a new version whenever it changes, so each day is compared with the schedule in effect that day. |
 | Daily batch | `src/transit/daily.py`, `arrivals.py`, `bq.py` | Parses one service day of raw files, works out when each trip reached each stop from its GPS positions along the route shape, and loads date partitions into BigQuery. Also loads recent days an earlier run missed. |
 | Models | `dbt/` | Lateness per stop arrival (incremental), ghost buses, collector completeness, the marts the site reads, and BigQuery cost tracking. |
