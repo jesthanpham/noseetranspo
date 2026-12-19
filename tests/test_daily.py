@@ -496,10 +496,22 @@ def test_a_failed_yesterday_is_an_ordinary_failure(s3, run):
     assert warehouse.loaded == dec(4)
 
 
+def corrupt_deflate_zip():
+    """Opens fine, but reading a member raises zlib.error rather than BadZipFile."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("routes.txt", "route_id,route_short_name\n" + "\n".join(f"{i},{i * 7919}" for i in range(2000)))
+    data = bytearray(buf.getvalue())
+    for i in range(40, 70):
+        data[i] ^= 0xFF
+    return bytes(data)
+
+
 BAD_ZIPS = {
     "not a zip": b"not a zip",
     "empty": b"",
     "truncated": gtfs_zip()[:-40],
+    "corrupt deflate stream": corrupt_deflate_zip(),
     "undecodable csv": zip_of({"routes.txt": b"route_id\n\xff\xfe\n"}),
 }
 
