@@ -1,0 +1,24 @@
+# Once a day, hours after the daily pipeline: fail if the live site's newest service date is too old,
+# or its data file is missing or malformed. A failed scheduled run emails the repository owner.
+# Limit: this runs on the same GitHub scheduler as the pipeline, so it cannot notice GitHub's
+# scheduler being down altogether (neither would run). It catches the pipeline failing silently,
+# a dropped pipeline run, or the site not publishing.
+name: Site freshness check
+
+on:
+  schedule:
+    # 14:43 UTC = 09:43 or 10:43 Toronto, about 3.5 hours after the pipeline's 11:17 UTC start. Not on
+    # the hour, when GitHub is busiest and can drop scheduled runs.
+    - cron: "43 14 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 scripts/check_site_fresh.py https://noseetranspo.benzpham.workers.dev

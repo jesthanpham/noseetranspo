@@ -84,6 +84,20 @@ dbt runs through `uvx` in its own environment, because dbt-bigquery's protobuf p
 See [docs/setup.md](docs/setup.md). The order matters: the collector goes live first, because
 every day it isn't running is history the site can never get back.
 
+## Is the site still updating?
+
+The `Site freshness check` workflow runs daily at 14:43 UTC (09:43 or 10:43 Toronto), about three and a
+half hours after the pipeline starts. It runs `scripts/check_site_fresh.py`, which reads the live
+`/data/summary.json` and fails if `latest.service_date` is more than one day before today's date in
+Toronto, or if the file is missing, unreachable or malformed. A healthy site is one day behind (the
+pipeline publishes yesterday), so two days means the morning's run did not publish. A failed
+scheduled workflow emails the repository owner. It uses no secrets and read-only permissions, touches
+nothing under `src/`, and can also be run by hand from the Actions tab.
+
+It runs on the same GitHub scheduler as the pipeline, so it cannot notice that scheduler being down
+altogether: then neither runs and no email is sent. It catches a pipeline that fails silently, a
+dropped pipeline run, and a site that stops publishing.
+
 ## Cost
 
 Designed to cost cents a month: Lambda is inside its always-free allowance (one collector
