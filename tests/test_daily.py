@@ -500,7 +500,9 @@ def corrupt_deflate_zip():
     """Opens fine, but reading a member raises zlib.error rather than BadZipFile."""
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("routes.txt", "route_id,route_short_name\n" + "\n".join(f"{i},{i * 7919}" for i in range(2000)))
+        z.writestr(
+            "routes.txt", "route_id,route_short_name\n" + "\n".join(f"{i},{i * 7919}" for i in range(2000))
+        )
     data = bytearray(buf.getvalue())
     for i in range(40, 70):
         data[i] ^= 0xFF

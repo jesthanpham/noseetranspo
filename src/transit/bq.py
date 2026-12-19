@@ -3,6 +3,7 @@ re-running a day replaces it cleanly. Static schedule versions are appended once
 
 import io
 import zipfile
+import zlib
 from datetime import date
 from pathlib import Path
 
@@ -75,7 +76,13 @@ def _static_tables(zip_bytes: bytes, version: str) -> list[tuple[str, pa.Table]]
                     column = pa.array([version] * table.num_rows, pa.string())
                     tables.append((name, table.append_column("feed_version", column)))
         return tables
-    except (zipfile.BadZipFile, ValueError, EOFError, pa.ArrowException) as e:  # ValueError: bad CSV text
+    except (
+        zipfile.BadZipFile,
+        zlib.error,
+        ValueError,
+        EOFError,
+        pa.ArrowException,
+    ) as e:  # ValueError: bad CSV text
         raise BadStaticVersion(f"{version}: {type(e).__name__}: {e}") from e
 
 
