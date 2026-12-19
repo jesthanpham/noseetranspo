@@ -4,31 +4,34 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>How we measure · NoSeeTranspo</title>
+  <meta name="theme-color" content="#ffb81c">
+  <link rel="preload" href="/assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/style.css">
 </head>
 <body>
-  <header>
-    <h1><a href="/">NoSeeTranspo</a></h1>
-    <nav><a href="/how-we-measure.html">How we measure</a> · <a href="/findings/">Findings</a></nav>
+  <header class="top">
+    <a class="name" href="/">NoSeeTranspo</a>
+    <nav aria-label="Main"><a href="/how-we-measure.html" aria-current="page">How we measure</a><a href="/findings/">Findings</a></nav>
   </header>
+
   <main class="prose">
-    <h2>How we measure</h2>
+    <h1>How we measure</h1>
     <p>The jokes are in the headlines. The numbers are measured.</p>
 
-    <h3>Where the data comes from</h3>
+    <h2>Where the data comes from</h2>
     <p>Every minute, we save OC Transpo's public live feed of where each bus and train is. Once a day,
       we compare where vehicles actually were with the published schedule.</p>
 
-    <h3>On time</h3>
+    <h2>On time</h2>
     <p>An arrival is <strong>on time</strong> if it's between 1 minute early and 5 minutes late.
       We only count <em>timepoint</em> stops, the stops the schedule gives exact times for, and not a trip's first stop,
       where vehicles wait before leaving.</p>
 
-    <h3>Average minutes late</h3>
+    <h2>Average minutes late</h2>
     <p>The average lateness across all timepoint arrivals. Early arrivals count as 0 minutes late,
       so an early bus can't cancel out a late one. The headline covers buses and the O-Train together.</p>
 
-    <h3>When a bus or train "arrived"</h3>
+    <h2>When a bus or train "arrived"</h2>
     <p>The feed tells us where each vehicle is every minute, but not which stop it is at. So we lay each
       position onto the trip's route line and measure how far along the route the vehicle is. A stop's arrival time
       is worked out from the last position before the stop and the first position at or after it, assuming steady
@@ -38,7 +41,7 @@
       Positions more than 100 m from the route are ignored, and so are small backward jumps. If a position lands well behind the one before it but fits the one before that, the earlier one was a one-off GPS jump ahead and is thrown away.
       If two vehicles report the same trip, we follow each one separately and count the earliest arrival at each stop.</p>
 
-    <h3>Ghost buses</h3>
+    <h2>Ghost buses</h2>
     <p>A <strong>ghost bus</strong> is a scheduled trip with no vehicle positions at all that day, and that wasn't
       announced as cancelled. A trip we saw but couldn't time at some stops is not a ghost.
       It may have been a no-show, or it may have run with its tracker off.
@@ -46,17 +49,20 @@
       Announced cancellations are counted separately. We only publish these shares for days with complete data,
       where at least 80% of arrivals at timepoints and at least 80% of the trips we saw matched the schedule, so our own gaps don't show up as missing buses.</p>
 
-    <h3>Missing data</h3>
+    <h2>Missing data</h2>
     <p>Sometimes our collector misses minutes. A day is marked <strong>incomplete</strong> if we missed
       more than 30 minutes in total, or more than 10 minutes in a row during rush hour (7–9 a.m. or 3–6 p.m.).
       If the feed stops updating, or a saved file can't be read, those minutes count as missed too.
       If a daily run fails, the next one also loads whatever is missing from the last 3 days.
       Incomplete days still show, with a note, but they're left out of weekly rankings.</p>
 
-    <h3>The fine print</h3>
+    <h2>The fine print</h2>
     <p>This site is not affiliated with the City of Ottawa or OC Transpo. It uses OC Transpo's open data
       under the City of Ottawa Open Data licence. Nothing here is an official statistic.</p>
   </main>
-  <footer><p>Data: OC Transpo open data. Not affiliated with the City of Ottawa or OC Transpo. Updated daily.</p></footer>
+
+  <footer>
+    <p>Data: OC Transpo open data. Not affiliated with the City of Ottawa or OC Transpo. Updated daily.</p>
+  </footer>
 </body>
 </html>
