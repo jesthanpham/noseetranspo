@@ -85,7 +85,7 @@ terraform apply
 
 ## 8. First day
 
-The day after collection starts, run the **Daily pipeline** workflow by hand (Actions → Daily
+The day after collection starts, run the Daily pipeline workflow by hand (Actions → Daily
 pipeline → Run workflow) and check that `dbt build` passes. The models have run against BigQuery:
 the manual run on 2026-12-17 passed, after two SQL fixes. No full day had been collected by then, so
 the tables the site reads were built empty. Check the numbers on the first run with a full day.

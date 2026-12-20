@@ -12,7 +12,7 @@ Checked with a real key, around 1 a.m. Eastern (76 vehicles in service).
 
 ## Broke the first design
 - Vehicle positions have no stop_id, no current_stop_sequence and no current_status. The first version of `arrivals.py` inferred arrivals only from those, so it would have found none and every trip would have looked like a ghost bus. The collector was unaffected: it stores raw feeds, so arrivals can be recomputed later.
-- O-Train route_ids are `1-373`, `2-354`, `4-354`** (plus `-1-1` variants), not `1`, `2`, `4`, so
+- O-Train route_ids are `1-373`, `2-354`, `4-354` (plus `-1-1` variants), not `1`, `2`, `4`, so
   `otrain_route_ids` matches nothing. Bus routes also have two ids each (for example `10` and `10-376-1`).
   Matching on `route_short_name`, or on `route_type = 0` for rail, avoids this.
 
@@ -31,7 +31,7 @@ Checked with a real key, around 1 a.m. Eastern (76 vehicles in service).
   O-Train trip 108903003 every stop reads 0. So we ignore it and project each stop's lat/lon onto the shape.
 - Ghost bus: a scheduled trip with no pings at all (daily job saves `trips_seen`) and no cancellation.
 - O-Train routes are found with `route_type = 0` (6 route_ids), and routes are grouped by `route_short_name`.
-- Recheck the 80% schedule-match threshold on the first real days of data.** It was chosen before any
+- Recheck the 80% schedule-match threshold on the first real days of data. It was chosen before any
   real arrivals existed. Interpolated arrivals at timepoints may match the schedule at a different rate
   than the old stop-based ones, so look at `schedule_match_rate` for the first days and adjust if needed.
 - Not yet checked on real vehicle pings: how far the GPS sits from the shape, and how often a trip has
