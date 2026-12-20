@@ -21,4 +21,4 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
-      - run: python3 scripts/check_site_fresh.py https://noseetranspo.benzpham.workers.dev
+      - run: python3 scripts/check_site_fresh.py https://noseetranspo.benzpham.com
