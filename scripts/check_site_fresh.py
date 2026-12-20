@@ -6,7 +6,7 @@ one-line reason otherwise: the file is missing, unreachable, malformed, or too o
 
 Standard library only, so the workflow needs no install step.
 
-    python3 scripts/check_site_fresh.py https://noseetranspo.benzpham.workers.dev [--max-age-days 1]
+    python3 scripts/check_site_fresh.py https://noseetranspo.benzpham.com [--max-age-days 1]
 
 Threshold. The daily pipeline runs at 06:17 or 07:17 Toronto and publishes yesterday, so a healthy site
 has age 1 (today minus service_date) all day, and age 2 only in the minutes before the run finishes.
