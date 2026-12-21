@@ -19,7 +19,7 @@
     <p>The jokes are in the headlines. The numbers are measured.</p>
 
     <h2>Where the data comes from</h2>
-    <p>Every minute, we save OC Transpo's public live feed of where each bus and train is. Once a day,
+    <p>Every minute, we save OC Transpo's public live feed of where each bus is. Once a day,
       we compare where vehicles actually were with the published schedule.</p>
 
     <h2>On time</h2>
@@ -29,9 +29,9 @@
 
     <h2>Average minutes late</h2>
     <p>The average lateness across all timepoint arrivals. Early arrivals count as 0 minutes late,
-      so an early bus can't cancel out a late one. The headline covers buses and the O-Train together.</p>
+      so an early bus can't cancel out a late one. The numbers cover buses only: the live feed has had no O-Train positions since we started collecting, so there is nothing to time the trains with.</p>
 
-    <h2>When a bus or train "arrived"</h2>
+    <h2>When a bus "arrived"</h2>
     <p>The feed tells us where each vehicle is every minute, but not which stop it is at. So we lay each
       position onto the trip's route line and measure how far along the route the vehicle is. A stop's arrival time
       is worked out from the last position before the stop and the first position at or after it, assuming steady
@@ -44,6 +44,7 @@
     <h2>Ghost buses</h2>
     <p>A <strong>ghost bus</strong> is a scheduled trip with no vehicle positions at all that day, and that wasn't
       announced as cancelled. A trip we saw but couldn't time at some stops is not a ghost.
+      Only bus trips are counted. Trains never appear in the live feed, so every train would look like a ghost.
       It may have been a no-show, or it may have run with its tracker off.
       Ghost buses are reported on their own and are not counted as on time or late.
       Announced cancellations are counted separately. We only publish these shares for days with complete data,
