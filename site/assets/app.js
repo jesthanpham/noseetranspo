@@ -49,11 +49,11 @@ function renderToday(summary) {
       <p class="facts">We've only just started collecting. Check back in a day or two.</p>`;
     return;
   }
-  const facts = [`${pct(d.pct_on_time)} of ${count(d.arrivals)} bus and O-Train arrivals were on time.`];
-  if (d.ghost_pct != null) facts.push(`${pct(d.ghost_pct)} of scheduled trips never showed up.`);
+  const facts = [`${pct(d.pct_on_time)} of ${count(d.arrivals)} bus arrivals were on time.`];
+  if (d.ghost_pct != null) facts.push(`${pct(d.ghost_pct)} of scheduled bus trips never showed up.`);
   if (!d.complete) facts.push("Data incomplete for this day: our collector missed some minutes.");
   el.innerHTML = `
-    <p class="when">On ${esc(longDate(d.service_date))}, the average bus or train in Ottawa was</p>
+    <p class="when">On ${esc(longDate(d.service_date))}, the average bus in Ottawa was</p>
     <h1><span>${esc(min(d.avg_min_late))}</span> <span>late</span></h1>
     <p class="joke">${esc(verdict(d.avg_min_late))}</p>
     ${scale(d.avg_min_late)}
@@ -148,7 +148,7 @@ function renderShame(rows) {
 
 function renderOtrain(rows) {
   if (!rows?.length) {
-    $("otrain-note").textContent = "How often the trains are on time. No complete days yet.";
+    $("otrain-note").textContent = "OC Transpo's live feed has no train positions, so we can't time the O-Train yet.";
     return;
   }
   $("otrain-note").textContent = "Arrivals on time, last 7 days.";

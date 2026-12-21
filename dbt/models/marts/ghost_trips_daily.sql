@@ -1,8 +1,14 @@
 -- Ghost bus: a scheduled trip with no vehicle positions at all that day and no cancellation notice.
 -- A trip we saw but could not time at every stop is not a ghost. A ghost can be a real no-show or a
 -- tracking gap; the site says so.
+--
+-- Buses only. OC Transpo's vehicle feed carries no O-Train positions (rail is route_type 0), so a
+-- train trip never has a ping and every one of them would count as a ghost: 629 of the 680 ghosts
+-- on 2026-12-19 were trains. A route missing from routes.txt has no type and is kept as a bus.
 with scheduled as (
-    select distinct service_date, trip_id from {{ ref('int_scheduled_trips') }}
+    select distinct service_date, trip_id
+    from {{ ref('int_scheduled_trips') }}
+    where coalesce(route_type, 3) != 0
 ),
 
 seen as (
