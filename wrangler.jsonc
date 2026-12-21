@@ -4,5 +4,6 @@
   "name": "noseetranspo",
   "compatibility_date": "2026-12-01",
   "assets": { "directory": "./site" },
-  "workers_dev": true
+  "workers_dev": false,
+  "preview_urls": false
 }
