@@ -64,6 +64,30 @@ def test_ghost_and_cancelled_trips():
     ]
 
 
+def test_trains_are_not_ghosts():
+    # The vehicle feed only carries buses, so a train trip never has a ping. It must not count
+    # as scheduled or as a ghost, or every train would look like a no-show.
+    wh = Warehouse(today=TUESDAY + timedelta(days=1))
+    wh.add_schedule(
+        "20260101",
+        services={"ALL": (DAILY, *YEAR)},
+        trips={t: ("ALL", TIMES) for t in ("bus_seen", "bus_ghost", "train_a", "train_b")},
+        rail=("train_a", "train_b"),
+    )
+    wh.collect(TUESDAY)
+    wh.see(TUESDAY, "bus_seen", {2: ottawa(TUESDAY, "08:10")})
+    assert wh.rows("ghost_trips_daily") == [
+        {
+            "service_date": TUESDAY,
+            "scheduled_trips": 2,
+            "canceled_trips": 0,
+            "ghost_trips": 1,
+            "canceled_pct": pytest.approx(0.0),
+            "ghost_pct": pytest.approx(0.5),
+        }
+    ]
+
+
 def test_lateness_and_on_time_window():
     wh = one_day(TUESDAY, t1=["08:00:00"] + ["08:10:00"] * 5)
     wh.collect(TUESDAY)

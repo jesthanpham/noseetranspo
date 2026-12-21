@@ -93,15 +93,20 @@ class Warehouse:
 
     # --- fixtures ---
 
-    def add_schedule(self, version, *, services, trips, exceptions=(), fetched=None):
+    def add_schedule(self, version, *, services, trips, exceptions=(), fetched=None, rail=()):
         """services: {id: ("MTWTFSS" as 1/0, first day, last day)}; exceptions: (id, day, type);
-        trips: {id: (service id, [arrival time per stop])}. Stops are s1, s2, ... on route 10."""
+        trips: {id: (service id, [arrival time per stop])}. Stops are s1, s2, ... on route 10.
+        Trips named in `rail` run on O-Train line 1 instead (route_type 0)."""
         fetched = fetched or datetime.strptime(version[:8], "%Y%m%d").date()
         v = {"feed_version": version}
         self.raw["static_versions"].append(v | {"fetched_date": fetched})
         self.raw["static_routes"].append(
             v | {"route_id": "10-1", "route_short_name": "10", "route_type": "3"}
         )
+        if rail:
+            self.raw["static_routes"].append(
+                v | {"route_id": "1-373", "route_short_name": "1", "route_type": "0"}
+            )
         weekdays = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
         for service, (days, start, end) in services.items():
             self.raw["static_calendar"].append(
@@ -114,7 +119,8 @@ class Warehouse:
                 v | {"service_id": service, "date": f"{day:%Y%m%d}", "exception_type": str(kind)}
             )
         for trip, (service, times) in trips.items():
-            self.raw["static_trips"].append(v | {"trip_id": trip, "route_id": "10-1", "service_id": service})
+            route = "1-373" if trip in rail else "10-1"
+            self.raw["static_trips"].append(v | {"trip_id": trip, "route_id": route, "service_id": service})
             for n, arrival in enumerate(times, start=1):
                 self.raw["static_stop_times"].append(
                     v
