@@ -1,8 +1,8 @@
 // NoSeeTranspo prototype API: votes and comments. Plain Worker, D1 (SQLite), no framework.
 // Same-origin only: no CORS headers are sent, and a request whose Origin is not this site is refused.
 import {
-  MAX_REQUEST_BYTES, MESSAGES, COMMENT_LIMITS, VOTE_LIMIT, DUPLICATE_WINDOW_SEC,
-  NEW_VOTERS_PER_DAY, ROUTE_VOTE_LIMIT, GLOBAL_COMMENTS_PER_HOUR, REPORT_LIMIT, REPORTS_TO_HIDE,
+  MAX_REQUEST_BYTES, MESSAGES, COMMENT_LIMITS, ROUTE_COMMENTS_MAX, VOTE_LIMIT, DUPLICATE_WINDOW_SEC,
+  ROUTE_VOTE_LIMIT, GLOBAL_COMMENTS_PER_HOUR, REPORT_LIMIT, REPORTS_TO_HIDE, LIKE_LIMIT, TOP_COMMENTS_MAX,
   isValidVoter, isKnownRoute, isValidRouteShape, checkBody, safeEqual, writeAllowed, ipBucket, hmacHex,
 } from "./guards.js";
 
@@ -87,11 +87,9 @@ async function putVote(request, env, url, route) {
   const [, , , , check, tot] = await db.batch([
     p("DELETE FROM rate_events WHERE created_at < ?1", t - 2 * 86400),
     p(`INSERT INTO rate_events (kind, author_hash, voter_hash, scope, rid, created_at) SELECT 'vote', ?1, ?2, ?3, ?4, ?5 WHERE
-      (SELECT COUNT(*) FROM rate_events WHERE kind = 'vote' AND author_hash = ?1 AND created_at > ?6) < ?7
-      AND (SELECT COUNT(*) FROM rate_events WHERE kind = 'vote' AND voter_hash = ?2 AND created_at > ?6) < ?7
-      AND (SELECT COUNT(*) FROM rate_events WHERE kind = 'vote' AND scope = ?3 AND created_at > ?6) < ?8
-      AND (EXISTS (SELECT 1 FROM voters WHERE voter_hash = ?2) OR (SELECT COUNT(*) FROM voters WHERE author_hash = ?1 AND created_at > ?9) < ?10)`,
-      ah, vh, route, rid, t, hour, VOTE_LIMIT.max, ROUTE_VOTE_LIMIT.max, t - 86400, NEW_VOTERS_PER_DAY),
+      (SELECT COUNT(*) FROM rate_events WHERE kind = 'vote' AND voter_hash = ?2 AND created_at > ?6) < ?7
+      AND (SELECT COUNT(*) FROM rate_events WHERE kind = 'vote' AND scope = ?3 AND created_at > ?6) < ?8`,
+      ah, vh, route, rid, t, hour, VOTE_LIMIT.max, ROUTE_VOTE_LIMIT.max),
     p(`INSERT OR IGNORE INTO voters (voter_hash, author_hash, created_at) SELECT ?2, ?3, ?4 WHERE ${gate}`, rid, vh, ah, t),
     body.vote === 0
       ? p(`DELETE FROM votes WHERE route = ?2 AND voter = ?3 AND ${gate}`, rid, route, vh)
@@ -100,11 +98,7 @@ async function putVote(request, env, url, route) {
     p("SELECT COALESCE(SUM(vote = 1), 0) AS up, COALESCE(SUM(vote = -1), 0) AS down FROM votes WHERE route = ?1", route),
   ]);
   if (!check.results[0].ok) {
-    const r = await p(`SELECT
-      EXISTS (SELECT 1 FROM voters WHERE voter_hash = ?2) AS known,
-      (SELECT COUNT(*) FROM voters WHERE author_hash = ?1 AND created_at > ?3) AS newv,
-      (SELECT COUNT(*) FROM rate_events WHERE kind = 'vote' AND scope = ?4 AND created_at > ?5) AS routen`, ah, vh, t - 86400, route, hour).first();
-    if (!r.known && r.newv >= NEW_VOTERS_PER_DAY) throw new ApiError(429, "rate_limited", MESSAGES.newVoters);
+    const r = await p(`SELECT (SELECT COUNT(*) FROM rate_events WHERE kind = 'vote' AND scope = ?1 AND created_at > ?2) AS routen`, route, hour).first();
     if (r.routen >= ROUTE_VOTE_LIMIT.max) throw new ApiError(429, "rate_limited", MESSAGES.routeBusy);
     throw new ApiError(429, "rate_limited", MESSAGES.slowDownVotes);
   }
@@ -113,16 +107,38 @@ async function putVote(request, env, url, route) {
 
 // ---- comments ----
 
-async function getComments(env, url) {
-  const p = url.searchParams, route = p.get("route");
-  let limit = 20;
-  if (p.has("limit")) { limit = Number(p.get("limit")); if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw new ApiError(400, "bad_limit", "Ask for between 1 and 50 comments."); }
+// sort=top lists the most liked comments. Site-wide it only lists comments with at least one like;
+// for one route it falls back to the newest, so a route with comments always has one to show.
+async function getComments(request, env, url) {
+  const p = url.searchParams, route = p.get("route"), top = p.get("sort") === "top";
+  if (p.has("sort") && !top && p.get("sort") !== "new") throw new ApiError(400, "bad_sort", "Sort is new or top.");
+  let limit = top ? 5 : 20;
+  const maxLimit = top ? TOP_COMMENTS_MAX : 50;
+  if (p.has("limit")) { limit = Number(p.get("limit")); if (!Number.isInteger(limit) || limit < 1 || limit > maxLimit) throw new ApiError(400, "bad_limit", `Ask for between 1 and ${maxLimit} comments.`); }
   let before = null;
-  if (p.has("before")) { before = Number(p.get("before")); if (!Number.isInteger(before) || before < 1) throw new ApiError(400, "bad_before", "That page marker is not valid."); }
+  if (p.has("before")) { before = Number(p.get("before")); if (top || !Number.isInteger(before) || before < 1) throw new ApiError(400, "bad_before", "That page marker is not valid."); }
   if (route !== null && !isValidRouteShape(route)) throw new ApiError(400, "bad_route", "That route is not on our list.");
-  const sql = "SELECT id, route, body, created_at FROM comments WHERE hidden = 0" + (route !== null ? " AND route = ?1" : " AND ?1 IS NULL") + (before !== null ? " AND id < ?2" : " AND ?2 IS NULL") + " ORDER BY id DESC LIMIT ?3";
-  const rows = await env.DB.prepare(sql).bind(route, before, limit + 1).all();
-  const list = rows.results.slice(0, limit).map(r => ({ id: r.id, route: r.route, body: r.body, created_at: r.created_at }));
+  // voter=ID lists only that browser's own comments (the id is matched by its hash, like votes).
+  let vh = null;
+  if (p.has("voter")) {
+    if (!isValidVoter(p.get("voter"))) throw new ApiError(400, "bad_voter", "Something is off with your browser's vote ID. Reload the page.");
+    if (!env.HASH_SALT) throw new ApiError(500, "not_configured", "The server is not set up yet.");
+    vh = await voterHash(env, p.get("voter"));
+  }
+  // me=ID marks which comments that browser has liked.
+  let me = null;
+  if (p.has("me")) {
+    if (!isValidVoter(p.get("me"))) throw new ApiError(400, "bad_voter", "Something is off with your browser's vote ID. Reload the page.");
+    if (!env.HASH_SALT) throw new ApiError(500, "not_configured", "The server is not set up yet.");
+    me = await voterHash(env, p.get("me"));
+  }
+  const inner = `SELECT c.id, c.route, c.body, c.created_at,
+      (SELECT COUNT(*) FROM comment_likes l WHERE l.comment_id = c.id) AS likes,
+      EXISTS (SELECT 1 FROM comment_likes l WHERE l.comment_id = c.id AND l.voter_hash = ?4) AS liked
+    FROM comments c WHERE c.hidden = 0` + (route !== null ? " AND c.route = ?1" : " AND ?1 IS NULL") + (before !== null ? " AND c.id < ?2" : " AND ?2 IS NULL") + (vh !== null ? " AND c.voter_hash = ?5" : " AND ?5 IS NULL");
+  const sql = top ? `SELECT * FROM (${inner}) ${route === null ? "WHERE likes > 0" : ""} ORDER BY likes DESC, id DESC LIMIT ?3` : inner + " ORDER BY c.id DESC LIMIT ?3";
+  const rows = await env.DB.prepare(sql).bind(route, before, limit + 1, me, vh).all();
+  const list = rows.results.slice(0, limit).map(r => ({ id: r.id, route: r.route, body: r.body, created_at: r.created_at, likes: r.likes, liked: !!r.liked }));
   return json({ comments: list, more: rows.results.length > limit, now: now() });
 }
 
@@ -134,26 +150,27 @@ async function postComment(request, env, url) {
   const chk = checkBody(body.body);
   if (!chk.ok) throw new ApiError(422, chk.code, chk.message);
   const ah = await authorHash(request, env, url), vh = await voterHash(env, body.voter);
-  const t = now(), [short, long] = COMMENT_LIMITS;
+  const t = now(), [long] = COMMENT_LIMITS;
   // One statement counts and inserts, so parallel requests cannot slip past the limits.
   const ins = await env.DB.prepare(`INSERT INTO comments (route, body, created_at, author_hash, voter_hash)
     SELECT ?1, ?2, ?3, ?4, ?5 WHERE
-      (SELECT COUNT(*) FROM comments WHERE author_hash = ?4 AND created_at > ?6) < ?9
-      AND (SELECT COUNT(*) FROM comments WHERE voter_hash = ?5 AND created_at > ?6) < ?9
-      AND (SELECT COUNT(*) FROM comments WHERE author_hash = ?4 AND created_at > ?7) < ?10
-      AND (SELECT COUNT(*) FROM comments WHERE voter_hash = ?5 AND created_at > ?7) < ?10
+      (SELECT COUNT(*) FROM comments WHERE voter_hash = ?5 AND created_at > ?7) < ?10
       AND (SELECT COUNT(*) FROM comments WHERE created_at > ?8) < ?11
-      AND NOT EXISTS (SELECT 1 FROM comments WHERE author_hash = ?4 AND route = ?1 AND body = ?2 AND created_at > ?12)
-    RETURNING id`).bind(body.route, chk.body, t, ah, vh, t - short.windowSec, t - long.windowSec, t - 3600, short.max, long.max, GLOBAL_COMMENTS_PER_HOUR, t - DUPLICATE_WINDOW_SEC).first();
+      AND (SELECT COUNT(*) FROM comments WHERE voter_hash = ?5 AND route = ?1 AND hidden = 0) < ?13
+      AND NOT EXISTS (SELECT 1 FROM comments WHERE voter_hash = ?5 AND route = ?1 AND body = ?2 AND created_at > ?12)
+    RETURNING id`).bind(body.route, chk.body, t, ah, vh, null, t - long.windowSec, t - 3600, null, long.max, GLOBAL_COMMENTS_PER_HOUR, t - DUPLICATE_WINDOW_SEC, ROUTE_COMMENTS_MAX).first();
   if (!ins) {
     const r = await env.DB.prepare(`SELECT
-      EXISTS (SELECT 1 FROM comments WHERE author_hash = ?1 AND route = ?2 AND body = ?3 AND created_at > ?4) AS dup,
-      (SELECT COUNT(*) FROM comments WHERE created_at > ?5) AS total`).bind(ah, body.route, chk.body, t - DUPLICATE_WINDOW_SEC, t - 3600).first();
+      EXISTS (SELECT 1 FROM comments WHERE voter_hash = ?1 AND route = ?2 AND body = ?3 AND created_at > ?4) AS dup,
+      (SELECT COUNT(*) FROM comments WHERE created_at > ?5) AS total,
+      (SELECT COUNT(*) FROM comments WHERE voter_hash = ?1 AND route = ?2 AND hidden = 0) AS on_route`)
+      .bind(vh, body.route, chk.body, t - DUPLICATE_WINDOW_SEC, t - 3600).first();
     if (r.dup) throw new ApiError(409, "duplicate", MESSAGES.duplicate);
     if (r.total >= GLOBAL_COMMENTS_PER_HOUR) throw new ApiError(429, "busy", MESSAGES.busy);
+    if (r.on_route >= ROUTE_COMMENTS_MAX) throw new ApiError(429, "route_limit", MESSAGES.routeLimit);
     throw new ApiError(429, "rate_limited", MESSAGES.slowDown);
   }
-  return json({ id: ins.id, route: body.route, body: chk.body, created_at: t }, 201);
+  return json({ id: ins.id, route: body.route, body: chk.body, created_at: t, likes: 0, liked: false }, 201);
 }
 
 async function reportComment(request, env, url, id) {
@@ -173,8 +190,53 @@ async function reportComment(request, env, url, id) {
   return json({ id: cid, reported: true, hidden: tipped });
 }
 
+// Like or unlike a comment. One like per comment per browser; changes are rate limited per browser.
+async function likeComment(request, env, url, id) {
+  if (!/^\d{1,12}$/.test(id)) throw new ApiError(404, "not_found", "No such comment.");
+  const body = await readJson(request);
+  if (typeof body.like !== "boolean") throw new ApiError(400, "bad_like", "A like is true or false.");
+  if (!isValidVoter(body.voter)) throw new ApiError(400, "bad_voter", "Something is off with your browser's vote ID. Reload the page.");
+  const cid = Number(id), ah = await authorHash(request, env, url), vh = await voterHash(env, body.voter), t = now(), rid = crypto.randomUUID();
+  const gate = "EXISTS (SELECT 1 FROM rate_events WHERE rid = ?1)";
+  const db = env.DB, p = (sql, ...a) => db.prepare(sql).bind(...a);
+  const [, , check] = await db.batch([
+    p(`INSERT INTO rate_events (kind, author_hash, voter_hash, scope, rid, created_at) SELECT 'like', ?1, ?8, ?2, ?3, ?4 WHERE
+      EXISTS (SELECT 1 FROM comments WHERE id = ?5 AND hidden = 0)
+      AND (SELECT COUNT(*) FROM rate_events WHERE kind = 'like' AND voter_hash = ?8 AND created_at > ?6) < ?7`,
+      ah, String(cid), rid, t, cid, t - LIKE_LIMIT.windowSec, LIKE_LIMIT.max, vh),
+    body.like
+      ? p(`INSERT OR IGNORE INTO comment_likes (comment_id, voter_hash, author_hash, created_at) SELECT ?2, ?3, ?5, ?4 WHERE ${gate}`, rid, cid, vh, t, ah)
+      : p(`DELETE FROM comment_likes WHERE comment_id = ?2 AND voter_hash = ?3 AND ${gate}`, rid, cid, vh),
+    p(`SELECT ${gate} AS ok,
+      EXISTS (SELECT 1 FROM comments WHERE id = ?2 AND hidden = 0) AS found,
+      (SELECT COUNT(*) FROM comment_likes WHERE comment_id = ?2) AS likes,
+      EXISTS (SELECT 1 FROM comment_likes WHERE comment_id = ?2 AND voter_hash = ?3) AS liked`, rid, cid, vh),
+  ]);
+  const r = check.results[0];
+  if (!r.found) throw new ApiError(404, "not_found", "No such comment.");
+  if (!r.ok) throw new ApiError(429, "rate_limited", MESSAGES.slowDownLikes);
+  return json({ id: cid, likes: r.likes, liked: !!r.liked });
+}
+
+// The browser that wrote a comment can remove it for good (its likes and reports go with it).
+async function deleteOwnComment(request, env, id) {
+  const body = await readJson(request);
+  if (!isValidVoter(body.voter)) throw new ApiError(400, "bad_voter", "Something is off with your browser's vote ID. Reload the page.");
+  if (!/^\d{1,12}$/.test(id)) throw new ApiError(404, "not_found", "No such comment.");
+  const cid = Number(id), vh = await voterHash(env, body.voter), db = env.DB;
+  const mine = "EXISTS (SELECT 1 FROM comments WHERE id = ?1 AND voter_hash = ?2)";
+  const [, , del] = await db.batch([
+    db.prepare(`DELETE FROM comment_likes WHERE comment_id = ?1 AND ${mine}`).bind(cid, vh),
+    db.prepare(`DELETE FROM reports WHERE comment_id = ?1 AND ${mine}`).bind(cid, vh),
+    db.prepare("DELETE FROM comments WHERE id = ?1 AND voter_hash = ?2").bind(cid, vh),
+  ]);
+  if (!del.meta.changes) throw new ApiError(404, "not_found", "No such comment.");
+  return json({ id: cid, deleted: true });
+}
+
 async function deleteComment(request, env, id) {
   const auth = request.headers.get("authorization") || "";
+  if (!auth) return deleteOwnComment(request, env, id);
   const m = /^Bearer (.+)$/.exec(auth);
   if (!env.ADMIN_TOKEN || !m || !(await safeEqual(m[1], env.ADMIN_TOKEN))) throw new ApiError(401, "unauthorized", "That admin token was not accepted.");
   if (!/^\d{1,12}$/.test(id)) throw new ApiError(404, "not_found", "No such comment.");
@@ -205,13 +267,17 @@ export default {
         return await putVote(request, env, url, route);
       }
       if (path === "/api/comments") {
-        if (m === "GET") return await getComments(env, url);
+        if (m === "GET") return await getComments(request, env, url);
         if (m === "POST") return await postComment(request, env, url);
         throw new ApiError(405, "method", "That method is not allowed here.");
       }
       if ((seg = /^\/api\/comments\/([^/]+)\/report$/.exec(path))) {
         if (m !== "POST") throw new ApiError(405, "method", "That method is not allowed here.");
         return await reportComment(request, env, url, seg[1]);
+      }
+      if ((seg = /^\/api\/comments\/([^/]+)\/like$/.exec(path))) {
+        if (m !== "PUT") throw new ApiError(405, "method", "That method is not allowed here.");
+        return await likeComment(request, env, url, seg[1]);
       }
       if ((seg = /^\/api\/comments\/([^/]+)$/.exec(path))) {
         if (m !== "DELETE") throw new ApiError(405, "method", "That method is not allowed here.");

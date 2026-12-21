@@ -36,16 +36,18 @@ test("missing CF-Connecting-IP falls back only for local dev on localhost", asyn
 });
 
 test("IPv6 clients are bucketed by /64", async () => {
-  const { call } = setup();
+  const { call, q } = setup();
   for (let i = 0; i < 3; i++) assert.equal((await postComment(call, { ip: "2001:db8:1:2::" + (i + 1), body: { body: "msg number " + i, voter: voter(i) } })).status, 201);
-  assert.equal((await postComment(call, { ip: "2001:db8:1:2:ffff::9", body: { body: "msg number 9", voter: voter(9) } })).status, 429);
+  await postComment(call, { ip: "2001:db8:1:2:ffff::9", body: { body: "msg number 9", voter: voter(9) } });
+  await postComment(call, { ip: "2001:db8:1:3::1", body: { body: "msg from next door", voter: voter(10) } });
+  assert.equal(q("SELECT COUNT(DISTINCT author_hash) AS n FROM comments")[0].n, 2);
 });
 
 test("hashes are keyed and stored, raw ip and voter id are not", async () => {
   const { call, q } = setup();
   const r = await postComment(call, { ip: "198.51.100.7" });
   assert.equal(r.status, 201);
-  assert.deepEqual(Object.keys(r.json).sort(), ["body", "created_at", "id", "route"]);
+  assert.deepEqual(Object.keys(r.json).sort(), ["body", "created_at", "id", "liked", "likes", "route"]);
   assert.equal(q("SELECT author_hash FROM comments")[0].author_hash, await hmacHex("test-salt", "ip:198.51.100.7"));
   assert.equal(q("SELECT voter_hash FROM comments")[0].voter_hash, await hmacHex("test-salt", "voter:" + voter(1)));
   await putVote(call, "7", 1, { ip: "198.51.100.7" });
@@ -73,34 +75,52 @@ test("posting and listing comments", async () => {
   assert.equal((await postComment(call)).status, 201);
   const l = await call("GET", "/api/comments?route=7");
   assert.equal(l.json.comments.length, 1);
-  assert.deepEqual(Object.keys(l.json.comments[0]).sort(), ["body", "created_at", "id", "route"]);
+  assert.deepEqual(Object.keys(l.json.comments[0]).sort(), ["body", "created_at", "id", "liked", "likes", "route"]);
   assert.equal((await postComment(call, { body: { body: "a" } })).status, 422);
   assert.equal((await postComment(call, { body: { route: "999" } })).status, 400);
 });
 
-test("10 parallel comments from one connection: exactly 3 get in", async () => {
+test("10 parallel comments from one browser on one route: exactly 5 get in", async () => {
   const { call, q } = setup();
   const rs = await Promise.all(Array.from({ length: 10 }, (_, i) => postComment(call, { body: { body: "parallel comment " + i } })));
-  assert.equal(rs.filter(r => r.status === 201).length, 3);
-  assert.equal(rs.filter(r => r.status === 429 && r.json.error.code === "rate_limited").length, 7);
-  assert.equal(q("SELECT COUNT(*) AS n FROM comments")[0].n, 3);
+  assert.equal(rs.filter(r => r.status === 201).length, 5);
+  assert.equal(rs.filter(r => r.status === 429 && r.json.error.code === "route_limit").length, 5);
+  assert.equal(q("SELECT COUNT(*) AS n FROM comments")[0].n, 5);
 });
 
-test("the voter id limit holds across connections", async () => {
+test("no short cooldown: 20 comments in a row across routes, the 21st waits for tomorrow", async () => {
   const { call } = setup();
-  for (let i = 0; i < 3; i++) assert.equal((await postComment(call, { ip: "10.0.0." + i, body: { body: "from many places " + i } })).status, 201);
+  const routes = ["7", "95", "10"];
+  for (let i = 0; i < 15; i++) assert.equal((await postComment(call, { body: { route: routes[i % 3], body: "back to back " + i } })).status, 201);
+  // the three test routes are now full at 5 each, so the daily cap is checked on a fresh database with 20 of today's comments already in
+  const { call: c2, q } = setup();
+  const vh = await hmacHex("test-salt", "voter:" + voter(1)), t = Math.floor(Date.now() / 1000);
+  for (let i = 0; i < 20; i++) q("INSERT INTO comments (route, body, created_at, author_hash, voter_hash) VALUES ('95', ?, ?, 'x', ?)", "today " + i, t - 60, vh);
+  const r = await postComment(c2);
+  assert.equal(r.status, 429);
+  assert.equal(r.json.error.message, "That's your 20 comments for today. Try again tomorrow.");
+});
+
+test("the browser's limit holds across connections", async () => {
+  const { call } = setup();
+  for (let i = 0; i < 5; i++) assert.equal((await postComment(call, { ip: "10.0.0." + i, body: { body: "from many places " + i } })).status, 201);
   const r = await postComment(call, { ip: "10.0.0.50", body: { body: "one more please" } });
   assert.equal(r.status, 429);
-  assert.equal(r.json.error.code, "rate_limited");
+  assert.equal(r.json.error.code, "route_limit");
 });
 
-test("daily comment limit of 20", async () => {
+test("daily comment limit: 20 per browser, none per connection", async () => {
   const { call, q } = setup();
-  const ah = await hmacHex("test-salt", "ip:10.9.9.9");
   const old = Math.floor(Date.now() / 1000) - 3 * 3600;
-  for (let i = 0; i < 20; i++) q("INSERT INTO comments (route, body, created_at, author_hash, voter_hash) VALUES ('7', ?, ?, ?, 'x')", "old " + i, old, ah);
+  const vh = await hmacHex("test-salt", "voter:" + voter(1));
+  for (let i = 0; i < 20; i++) q("INSERT INTO comments (route, body, created_at, author_hash, voter_hash) VALUES ('95', ?, ?, 'someone', ?)", "old " + i, old, vh);
   assert.equal((await postComment(call, { ip: "10.9.9.9" })).status, 429);
-  assert.equal((await postComment(call, { ip: "10.9.9.10" })).status, 201);
+  // someone else on the same connection is not held back by that browser
+  assert.equal((await postComment(call, { ip: "10.9.9.9", body: { voter: voter(2) } })).status, 201);
+  // a busy shared connection (a residence) does not hold anyone back
+  const ah = await hmacHex("test-salt", "ip:10.9.9.20");
+  for (let i = 0; i < 150; i++) q("INSERT INTO comments (route, body, created_at, author_hash, voter_hash) VALUES ('95', ?, ?, ?, ?)", "crowd " + i, old, ah, "v" + i);
+  assert.equal((await postComment(call, { ip: "10.9.9.20", body: { voter: voter(3) } })).status, 201);
 });
 
 test("same text on the same route is a duplicate", async () => {
@@ -144,24 +164,6 @@ test("70 parallel vote changes from one voter: at most 60 succeed", async () => 
   const ok = rs.filter(r => r.status === 200).length;
   assert.equal(ok, 60);
   assert.ok(rs.filter(r => r.status === 429).every(r => r.json.error.code === "rate_limited"));
-});
-
-test("the 6th new voter id from one connection in a day is refused, known ones keep working", async () => {
-  const { call, q } = setup();
-  for (let i = 1; i <= 5; i++) assert.equal((await putVote(call, "7", 1, { voter: voter(i) })).status, 200);
-  const r = await putVote(call, "7", 1, { voter: voter(6) });
-  assert.equal(r.status, 429);
-  assert.equal(r.json.error.message, "Too many new votes from your network today. Try again tomorrow.");
-  assert.equal((await putVote(call, "7", -1, { voter: voter(3) })).status, 200);
-  assert.equal((await putVote(call, "7", 1, { voter: voter(6), ip: "203.0.113.99" })).status, 200);
-  assert.equal(q("SELECT COUNT(*) AS n FROM voters")[0].n, 6);
-  assert.equal(q("SELECT COUNT(*) AS n FROM votes WHERE voter = ?", voter(6)).at(0).n, 0); // raw ids are never stored
-});
-
-test("parallel new voters from one connection: at most 5 get in", async () => {
-  const { call } = setup();
-  const rs = await Promise.all(Array.from({ length: 12 }, (_, i) => putVote(call, "95", 1, { voter: voter(i + 1) })));
-  assert.equal(rs.filter(r => r.status === 200).length, 5);
 });
 
 test("route cap of 100 vote changes per hour across everyone", async () => {
@@ -215,13 +217,142 @@ async function newCommentN(call, i) {
 test("admin delete hides with 1 and needs the token", async () => {
   const { call, q } = setup();
   const id = await newComment(call);
-  assert.equal((await call("DELETE", `/api/comments/${id}`)).status, 401);
+  assert.equal((await call("DELETE", `/api/comments/${id}`, { headers: { authorization: "Bearer wrong" } })).status, 401);
+  assert.equal((await call("DELETE", `/api/comments/${id}`)).status, 400);   // no token and no browser id
   assert.deepEqual((await call("DELETE", `/api/comments/${id}`, { headers: { authorization: "Bearer test-admin" } })).json, { id, hidden: true });
   assert.equal(q("SELECT hidden FROM comments")[0].hidden, 1);
+});
+
+test("you can delete your own comment, nobody else's, and it frees a slot", async () => {
+  const { call, q } = setup();
+  const id = (await postComment(call, { body: { body: "mine to remove" } })).json.id;
+  await like(call, id, true, { voter: voter(8) });
+  assert.equal((await call("DELETE", `/api/comments/${id}`, { body: { voter: voter(2) } })).status, 404);
+  assert.equal((await call("DELETE", `/api/comments/${id}`, { body: { voter: "short" } })).status, 400);
+  assert.equal((await call("DELETE", `/api/comments/${id}`, { body: { voter: voter(1) }, same: false })).status, 403);
+  assert.equal(q("SELECT COUNT(*) AS n FROM comments")[0].n, 1);
+  assert.deepEqual((await call("DELETE", `/api/comments/${id}`, { body: { voter: voter(1) } })).json, { id, deleted: true });
+  assert.equal(q("SELECT COUNT(*) AS n FROM comments")[0].n, 0);
+  assert.equal(q("SELECT COUNT(*) AS n FROM comment_likes")[0].n, 0);
+  assert.equal((await call("DELETE", `/api/comments/${id}`, { body: { voter: voter(1) } })).status, 404);
 });
 
 test("a badly encoded route in the URL is a 404, not a 500", async () => {
   const { call } = setup();
   const r = await call("PUT", "/api/votes/%", { body: { voter: voter(1), vote: 1 } });
   assert.equal(r.status, 404);
+});
+
+// ---- likes on comments ----
+const like = (call, id, on, o = {}) => call("PUT", `/api/comments/${id}/like`, { ...o, body: { like: on, voter: o.voter || voter(1) } });
+
+test("liking a comment: one per browser, unlike, and counts in the list", async () => {
+  const { call, q } = setup();
+  const id = await newComment(call, "Worth a like");
+  let r = await like(call, id, true, { voter: voter(11) });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.json, { id, likes: 1, liked: true });
+  r = await like(call, id, true, { voter: voter(11) });
+  assert.deepEqual(r.json, { id, likes: 1, liked: true });
+  // a second browser on the same connection (a residence, a campus) gets its own like
+  r = await like(call, id, true, { voter: voter(12) });
+  assert.deepEqual(r.json, { id, likes: 2, liked: true });
+  let list = (await call("GET", "/api/comments?route=7&me=" + voter(11))).json.comments;
+  assert.deepEqual([list[0].likes, list[0].liked], [2, true]);
+  list = (await call("GET", "/api/comments?route=7&me=" + voter(13))).json.comments;
+  assert.deepEqual([list[0].likes, list[0].liked], [2, false]);
+  list = (await call("GET", "/api/comments?route=7")).json.comments;
+  assert.deepEqual([list[0].likes, list[0].liked], [2, false]);
+  assert.equal((await call("GET", "/api/comments?route=7&me=short")).status, 400);
+  r = await like(call, id, false, { voter: voter(11) });
+  assert.deepEqual(r.json, { id, likes: 1, liked: false });
+  assert.equal(q("SELECT COUNT(*) AS n FROM comment_likes")[0].n, 1);
+  assert.equal(q("SELECT voter_hash FROM comment_likes")[0].voter_hash.length, 24);
+});
+
+test("likes: bad input, missing or hidden comment, origin, method", async () => {
+  const { call } = setup();
+  const id = await newComment(call);
+  assert.equal((await call("PUT", `/api/comments/${id}/like`, { body: { like: "yes", voter: voter(1) } })).status, 400);
+  assert.equal((await call("PUT", `/api/comments/${id}/like`, { body: { like: true } })).status, 400);
+  assert.equal((await like(call, 999, true)).status, 404);
+  assert.equal((await like(call, "abc", true)).status, 404);
+  assert.equal((await like(call, id, true, { same: false })).status, 403);
+  assert.equal((await call("POST", `/api/comments/${id}/like`, { body: { like: true, voter: voter(1) } })).status, 405);
+  assert.equal((await call("DELETE", `/api/comments/${id}`, { headers: { authorization: "Bearer test-admin" } })).status, 200);
+  assert.equal((await like(call, id, true)).status, 404);
+});
+
+test("likes: 70 parallel changes from one browser, at most 60 get through", async () => {
+  const { call } = setup();
+  const id = await newComment(call);
+  const rs = await Promise.all(Array.from({ length: 70 }, (_, i) => like(call, id, i % 2 === 0, { voter: voter(21) })));
+  assert.equal(rs.filter(r => r.status === 200).length, 60);
+  assert.equal(rs.filter(r => r.status === 429).length, 10);
+  assert.equal((await like(call, id, true, { voter: voter(22) })).status, 200);
+});
+
+test("top comments: most liked first, only liked ones, hidden ones left out", async () => {
+  const { call } = setup();
+  const a = await newCommentN(call, 1), b = await newCommentN(call, 2), c = await newCommentN(call, 3);
+  await like(call, a, true, { voter: voter(31) });
+  for (const n of [31, 32, 33]) await like(call, b, true, { voter: voter(n) });
+  let top = (await call("GET", "/api/comments?sort=top&me=" + voter(32))).json.comments;
+  assert.deepEqual(top.map(x => [x.id, x.likes, x.liked]), [[b, 3, true], [a, 1, false]]);
+  assert.equal(top.some(x => x.id === c), false);
+  const forRoute = (await call("GET", "/api/comments?sort=top&route=7&limit=3")).json.comments;
+  assert.deepEqual(forRoute.map(x => x.id), [b, a, c]);
+  assert.equal((await call("GET", "/api/comments?sort=top&limit=11")).status, 400);
+  assert.equal((await call("GET", "/api/comments?sort=top&before=5")).status, 400);
+  assert.equal((await call("GET", "/api/comments?sort=old")).status, 400);
+  await call("DELETE", `/api/comments/${b}`, { headers: { authorization: "Bearer test-admin" } });
+  top = (await call("GET", "/api/comments?sort=top")).json.comments;
+  assert.deepEqual(top.map(x => x.id), [a]);
+});
+
+test("reading comments works without a client IP", async () => {
+  const { call } = setup({ LOCAL_DEV: undefined });
+  const id = await newComment(call);
+  await like(call, id, true, { ip: "10.4.0.1" });
+  const r = await call("GET", "/api/comments?me=" + voter(1), { ip: null, host: "https://example.com" });
+  assert.equal(r.status, 200);
+  assert.deepEqual([r.json.comments[0].likes, r.json.comments[0].liked], [1, true]);
+});
+
+test("voter= lists only that browser's own comments", async () => {
+  const { call } = setup();
+  await postComment(call, { ip: "10.5.0.1", body: { voter: voter(1), body: "mine on the seven" } });
+  await postComment(call, { ip: "10.5.0.2", body: { voter: voter(2), body: "someone else on the seven" } });
+  await postComment(call, { ip: "10.5.0.1", body: { voter: voter(1), route: "95", body: "mine on the ninety five" } });
+  const mine = (await call("GET", "/api/comments?voter=" + voter(1))).json.comments;
+  assert.deepEqual(mine.map(c => c.body), ["mine on the ninety five", "mine on the seven"]);
+  assert.equal((await call("GET", "/api/comments?voter=" + voter(3))).json.comments.length, 0);
+  assert.equal((await call("GET", "/api/comments?voter=short")).status, 400);
+});
+
+test("five comments per browser per route, deleting one frees a slot", async () => {
+  const { call, DB } = setup();
+  const old = () => {};
+  const ids = [];
+  for (let i = 0; i < 5; i++) { const r = await postComment(call, { body: { body: "seven is late, take " + i } }); assert.equal(r.status, 201); ids.push(r.json.id); old(); }
+  const sixth = await postComment(call, { body: { body: "seven is late again" } });
+  assert.equal(sixth.status, 429);
+  assert.equal(sixth.json.error.code, "route_limit");
+  assert.equal((await postComment(call, { body: { route: "95", body: "the ninety five though" } })).status, 201);
+  // another browser on the same connection has its own five
+  assert.equal((await postComment(call, { body: { voter: voter(2), body: "seven from my roommate" } })).status, 201);
+  old();
+  assert.equal((await call("DELETE", `/api/comments/${ids[0]}`, { body: { voter: voter(1) } })).status, 200);
+  assert.equal((await postComment(call, { body: { body: "seven, a fresh take" } })).status, 201);
+});
+
+test("votes and likes from many browsers on one connection all count", async () => {
+  const { call } = setup();
+  const id = (await postComment(call)).json.id;
+  for (let i = 1; i <= 80; i++) {
+    assert.equal((await putVote(call, "95", 1, { voter: voter(500 + i) })).status, 200);
+    assert.equal((await like(call, id, true, { voter: voter(500 + i) })).status, 200);
+  }
+  assert.equal((await call("GET", "/api/votes")).json.routes["95"].up, 80);
+  assert.equal((await call("GET", "/api/comments?route=7")).json.comments[0].likes, 80);
 });

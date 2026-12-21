@@ -53,9 +53,8 @@ test("routes must be in the real list", () => {
 });
 
 test("rate limit decisions", () => {
-  assert.equal(commentLimited([2, 2]), false);
-  assert.equal(commentLimited([3, 3]), true);
-  assert.equal(commentLimited([0, 20]), true);
+  assert.equal(commentLimited([19]), false);
+  assert.equal(commentLimited([20]), true);
   assert.equal(voteLimited(59), false);
   assert.equal(voteLimited(60), true);
 });
