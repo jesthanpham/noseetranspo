@@ -66,6 +66,12 @@ jobs:
       - name: Export site data
         run: uv run python -m transit.export --out site
 
+      # Redraws the picture shown when the site is shared, with the latest number on it.
+      # If this fails the site still publishes with the plain card kept in git.
+      - name: Link preview image
+        continue-on-error: true
+        run: python3 scripts/make_og.py
+
       - name: Publish to Cloudflare
         if: vars.CLOUDFLARE_ACCOUNT_ID != ''
         run: npx --yes wrangler@4 deploy
