@@ -29,6 +29,7 @@ flowchart LR
 - Daily batch (`src/transit/daily.py`, `arrivals.py`, `bq.py`): parses one service day of raw files, works out when each trip reached each stop from its GPS positions along the route shape, and loads date partitions into BigQuery. It also loads recent days an earlier run missed.
 - Models (`dbt/`): lateness per stop arrival (incremental), ghost buses, collector completeness, the marts the site reads, and BigQuery cost tracking.
 - Site (`site/`, `src/transit/export.py`): one plain HTML page reading exported JSON, with a map drawn from OC Transpo's route shapes (`site/assets/shapes.json`). Bus positions on the map are illustrative; the lateness numbers are real.
+- Link preview (`site/og.html`, `scripts/make_og.py`): the picture shown when the site is shared. The daily run redraws it with the latest number; the copy in git has no number and is the fallback.
 - Votes and comments (`worker/`): a small Cloudflare Worker and a D1 (SQLite) database behind `/api/*`. Anonymous, rate limited, filtered, with reporting. See `worker/README.md`.
 - Infrastructure (`infra/aws`, `infra/gcp`): Terraform for every cloud resource, alarms and budgets included.
 - CI/CD (`.github/workflows`): every PR gets lint, tests, dbt SQL tests on DuckDB, dbt parse, Terraform validate and a Docker build. On `main`, Lambda deploys run only after lint and tests pass, and the daily pipeline runs.

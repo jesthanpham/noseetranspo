@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<title>NoSeeTranspo link preview card</title>
+<!-- The picture that shows when the site is shared in a chat or a post. scripts/make_og.py opens this page
+     at 1200x630 and saves it as assets/og.png. Add ?static=1 for the version with no number. -->
+<style>
+@font-face { font-family: "Archivo"; src: url("/assets/fonts/archivo.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1200px; height: 630px; overflow: hidden; background: #151515; color: #f4f4f4; font: 400 30px/1.3 "Archivo", "Arial Narrow", Arial, sans-serif; }
+canvas { position: absolute; inset: 0; width: 1200px; height: 630px; }
+.shade { position: absolute; inset: 0; background: linear-gradient(90deg, #151515 0, #151515 30%, rgba(21,21,21,.55) 56%, rgba(21,21,21,0) 80%); }
+.in { position: absolute; inset: 0; padding: 56px 64px; display: flex; flex-direction: column; }
+.name { font-weight: 800; font-stretch: 70%; font-size: 34px; }
+.mid { margin-top: auto; }
+.big { display: flex; align-items: baseline; gap: 22px; line-height: .86; font-weight: 800; font-stretch: 62%; }
+.big b { font-size: 300px; color: #ffb81c; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.big span { font-size: 96px; }
+.ask { font-weight: 800; font-stretch: 62%; font-size: 150px; line-height: .95; max-width: 760px; }
+.ask em { font-style: normal; color: #ffb81c; }
+.line { margin-top: 26px; font-size: 34px; }
+.url { margin-top: 10px; font-size: 26px; color: #b0b0b0; }
+</style>
+</head>
+<body>
+<canvas id="map" width="2400" height="1260"></canvas>
+<div class="shade"></div>
+<div class="in">
+  <p class="name">NoSeeTranspo</p>
+  <div class="mid" id="mid"></div>
+  <p class="line" id="line"></p>
+  <p class="url">noseetranspo.benzpham.com</p>
+</div>
+<script>
+(function () {
+  "use strict";
+  var fixed = /[?&]static=1/.test(location.search);
+  function get(u) { return fetch(u).then(function (r) { if (!r.ok) throw new Error(u); return r.json(); }); }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+
+  function words(sum) {
+    var L = sum && sum.latest;
+    if (fixed || !L || typeof L.avg_min_late !== "number") {
+      document.getElementById("mid").innerHTML = '<p class="ask">How late is <em>your bus?</em></p>';
+      document.getElementById("line").textContent = "Ottawa's buses, checked every minute.";
+      return;
+    }
+    var day = new Date(L.service_date + "T12:00:00").toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" });
+    document.getElementById("mid").innerHTML = '<p class="big"><b>' + esc(L.avg_min_late.toFixed(1)) + '</b><span>min late</span></p>';
+    document.getElementById("line").textContent = "Ottawa's buses on average, " + day + ".";
+  }
+
+  // Route lines around downtown, pushed to the right so the words stay clear.
+  function map(sh) {
+    var c = document.getElementById("map"), g = c.getContext("2d"), W = 1200, H = 630;
+    g.scale(2, 2);
+    var lon0 = -75.70, lat0 = 45.405, kx = Math.cos(lat0 * Math.PI / 180), s = 4300, cx = 820, cy = 330;
+    function X(lon) { return cx + (lon - lon0) * kx * s; }
+    function Y(lat) { return cy - (lat - lat0) * s; }
+    g.lineJoin = "round"; g.lineCap = "round";
+    function lines(rail) {
+      Object.keys(sh.routes).forEach(function (id) {
+        var r = sh.routes[id];
+        if (!!r.rail !== rail) return;
+        g.beginPath();
+        r.shapes.forEach(function (p) {
+          for (var i = 0; i < p.length; i++) { var x = X(p[i][0]), y = Y(p[i][1]); if (i) g.lineTo(x, y); else g.moveTo(x, y); }
+        });
+        g.stroke();
+      });
+    }
+    g.strokeStyle = "rgba(244,244,244,.2)"; g.lineWidth = 1; lines(false);
+    g.strokeStyle = "#f4f4f4"; g.lineWidth = 3.5; lines(true);
+  }
+
+  var fonts = document.fonts ? document.fonts.load('800 62% 100px "Archivo"').catch(function () {}) : Promise.resolve();
+  Promise.all([
+    (fixed ? Promise.resolve(null) : get("/data/summary.json")).catch(function () { return null; }),
+    get("/assets/shapes.json").catch(function () { return null; }),
+    fonts
+  ]).then(function (v) {
+    words(v[0]);
+    if (v[1]) map(v[1]);
+    document.documentElement.setAttribute("data-ready", "1");
+  });
+})();
+</script>
+</body>
+</html>
