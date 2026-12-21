@@ -1,10 +1,10 @@
 """Render site/og.html to site/assets/og.png, the picture shown when the site is shared.
 
-Usage: python scripts/make_og.py [--static]
+Usage: python scripts/make_og.py [--number]
 
 It serves site/ on a local port, opens og.html in headless Chrome at 1200x630 and saves a screenshot.
---static makes the version with no number (the one kept in git as a fallback).
-The daily workflow runs it after the export so the card shows the latest number.
+The card says "How late is your bus?" and is kept in git, so run this only after changing og.html.
+--number draws the latest average on it instead (needs site/data/summary.json).
 """
 
 from __future__ import annotations
@@ -43,11 +43,11 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
 
 def main(argv: list[str]) -> None:
-    static = "--static" in argv
+    number = "--number" in argv
     handler = functools.partial(Quiet, directory=str(SITE))
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    url = f"http://127.0.0.1:{server.server_address[1]}/og.html" + ("?static=1" if static else "")
+    url = f"http://127.0.0.1:{server.server_address[1]}/og.html" + ("?number=1" if number else "")
     with tempfile.TemporaryDirectory() as tmp:
         shot = Path(tmp) / "og.png"
         subprocess.run(
