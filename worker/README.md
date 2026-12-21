@@ -15,10 +15,15 @@ Endpoints (JSON, same origin only, bodies up to 2 KB):
 
 - `GET /api/votes[?voter=ID]` totals per route, plus `mine` when a voter is given
 - `PUT /api/votes/:route` with `{voter, vote}`; vote is 1, -1 or 0 (remove)
-- `GET /api/comments?route=&limit=&before=` newest first, `{comments, more, now}`
+- `GET /api/comments?route=&limit=&before=` newest first, `{comments, more, now}`; each comment has `likes` and `liked` (by this connection)
+- `GET /api/comments?voter=ID` only that browser's own comments
+- `GET /api/comments?sort=top[&route=&limit=]` the most liked comments, up to 10. Without a route, only ones with a like; with a route, unliked ones follow, newest first
 - `POST /api/comments` with `{route, body, voter}`
+- `PUT /api/comments/:id/like` with `{like: true|false, voter}`; one like per comment per browser, 60 changes an hour; answers `{id, likes, liked}`
 - `POST /api/comments/:id/report` no body; answers `{id, reported, hidden}`
 - `DELETE /api/comments/:id` with `Authorization: Bearer <ADMIN_TOKEN>` hides a comment
+- `DELETE /api/comments/:id` with `{voter}` and no token removes that browser's own comment for good
+- `GET /api/comments?...&me=ID` marks which comments that browser has liked
 
 Errors look like `{"error": {"code", "message"}}`, with a message the page can show.
 
@@ -29,8 +34,9 @@ Guards (`src/guards.js`, `src/links.js`, `src/profanity-check.js`, `src/confusab
 - Comments are cleaned (NFKC, no control or zero-width characters, spaces collapsed), then 2 to 200 characters.
 - No links or contact details. The check runs on a folded copy: look-alike letters and dots, `%2E`, `(dot)`, spaced dots, any `@`, punycode, any two-letter ending written tight (`evil.me`), mail providers, social-handle phrasing ("my insta is", "dm me"), and phone numbers in digits or spelled out in English or French. Cost: a missing space after a full stop ("late.It was") is refused.
 - No profanity or slurs (English and French, whole words). Look-alike letters (Cyrillic, Greek, Armenian, enclosed and flag letters), character swaps, `v` for `u`, spaced-out letters and one split-off letter are folded first.
-- Comments: 3 per 10 minutes and 20 per day per person, 200 per hour for the whole site. Same text on the same route within a day is refused. The count and the insert are one SQL statement, so parallel requests cannot slip past.
-- Votes: 60 changes per hour per person, 100 per hour per route, and at most 5 new voter IDs per connection per day. The checks and the write run as one D1 batch.
+- A "person" is a browser (its random vote ID). Votes, comments and likes are not limited by internet connection, because a residence or campus can put hundreds of riders behind one address. Reports still count by connection.
+- Comments: 20 per day per browser with no shorter cooldown, at most 5 up on one route at a time (delete one to post another), 200 per hour for the whole site. Same text on the same route within a day is refused. The count and the insert are one SQL statement, so parallel requests cannot slip past.
+- Votes: 60 changes per hour per person, 100 per hour per route. The checks and the write run as one D1 batch.
 - Reports: one per person per comment, 10 per hour. Three different people hide a comment (`hidden = 2`; an admin delete is `hidden = 1`).
 - "Person" is an HMAC-SHA256 of the IP keyed by `HASH_SALT`, cut to 24 hex characters. IPv6 is grouped by /64. The voter ID is stored the same way. No IP or raw voter ID is stored, and hashes are never returned.
 - With no `CF-Connecting-IP` header the API answers 503, unless `LOCAL_DEV=1` is set and the host is localhost.
