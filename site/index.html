@@ -80,9 +80,6 @@ canvas:focus-visible { outline: 3px solid var(--amber); outline-offset: -3px; }
 .results li[aria-selected="true"] { background: var(--amber); color: var(--dark); }
 .results li.none { cursor: default; color: #b0b0b0; display: block; }
 .acts { display: flex; flex-wrap: wrap; gap: 0 1.5rem; margin-top: .3rem; }
-.built { margin-top: .7rem; font-size: .875rem; color: #c9c9c9; }
-.built a { color: inherit; text-underline-offset: 3px; }
-@media (max-width: 700px) { .built { display: none; } }
 .acts[hidden], .controls[hidden], .zoom[hidden], .legend[hidden] { display: none; }
 .acts button { background: none; border: 0; padding: .55rem 0; min-height: 2.75rem; color: #e8e8e8; font-size: .9375rem; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; cursor: pointer; }
 .acts button:hover { color: var(--amber); }
@@ -414,7 +411,6 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
       <ul class="results" id="results" role="listbox" aria-label="Matching routes" hidden></ul>
       <p class="sr-only" id="status" role="status" aria-live="polite"></p>
     </form>
-    <p class="built" id="built">Collected every minute with Lambda, BigQuery and dbt. <a href="#how">How it's built</a></p>
     <div class="acts" id="acts" hidden>
       <button type="button" data-act="clear">Back to downtown</button>
       <button type="button" data-act="breakdown">See the full breakdown</button>
@@ -901,8 +897,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     feedScopeChanged();
     if (!rt) {
       $("bignum").textContent = fmt1(L.avg_min_late);
-      var others = Object.keys(state.dayTot).filter(function (d) { return d !== L.service_date && state.dayTot[d].arr; }).sort().map(function (d) { return new Date(d + "T12:00:00").toLocaleDateString("en-CA", { weekday: "long" }) + " " + fmt1(state.dayTot[d].wsum / state.dayTot[d].arr) + " min" + (state.dayTot[d].part ? " (partial day)" : ""); });
-      $("line").textContent = "Average minutes behind schedule on " + longDate(L.service_date) + ", across " + nf(L.arrivals) + " arrivals." + (others.length ? " Earlier days: " + others.join(", ") + "." : "");
+      $("line").textContent = "Average on " + longDate(L.service_date) + ".";
       return;
     }
     var n = rt.nDays;
@@ -1019,7 +1014,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     if (!rt) {
       html = '<div class="a-band"><div class="a-inner">' +
         '<div class="a-actions"><button type="button" data-act="search">Find your route</button><button type="button" data-act="map">Back to the map</button></div>' +
-        '<div class="a-top"><div><h2 id="a-title" tabindex="-1">Ottawa, ' + esc(longDate(L.service_date)) + '</h2><p class="a-fact">' + pct(L.pct_on_time) + ' of ' + nf(L.arrivals) + ' arrivals were on time.</p><p class="a-rank">On time means no more than 1 minute early or 5 minutes late. Pick a route to see how it did.</p><p class="a-rank">Where the numbers come from: every bus gets checked once a minute, and ' + DBT_TESTS + ' tests run before anything is posted. <a href="#how">See how it\'s built</a></p></div></div>' +
+        '<div class="a-top"><div><h2 id="a-title" tabindex="-1">Ottawa, ' + esc(longDate(L.service_date)) + '</h2><p class="a-fact">' + pct(L.pct_on_time) + ' of ' + nf(L.arrivals) + ' arrivals were on time.</p><p class="a-rank">On time means no more than 1 minute early or 5 minutes late. Pick a route to see how it did.</p></div></div>' +
         '</div></div><div class="a-body">' + cityHours() + '</div>' + tail +
         '<div class="a-body">' + worstHtml + '</div>' + rateHtml() + pipe;
       el.innerHTML = html; armRise(); wireRate(); return;
@@ -1659,7 +1654,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     startApi();
     requestAnimationFrame(frame);
   }).catch(function (err) {
-    $("bignum").textContent = "?"; $("find").hidden = true; $("built").hidden = true;
+    $("bignum").textContent = "?"; $("find").hidden = true;
     ["controls", "zoom", "legend"].forEach(function (id) { $(id).hidden = true; });
     $("stage").removeAttribute("tabindex");
     $("note").textContent = "The numbers did not load, so there is nothing to explain yet.";
