@@ -60,6 +60,23 @@ canvas:focus-visible { outline: 3px solid var(--amber); outline-offset: -3px; }
 .hdr nav a:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 
 .legend { position: absolute; z-index: 3; right: var(--edge); bottom: calc(var(--ctl) + .5rem); display: flex; align-items: center; gap: 1.1rem; font-size: .8125rem; color: #d4d4d4; }
+.msws { position: absolute; z-index: 5; right: var(--edge); bottom: calc(var(--ctl) + 2.6rem); display: flex; flex-direction: column; align-items: flex-start; padding: .35rem .7rem; margin-right: -.7rem; background: rgba(21, 21, 21, .82); }
+.mfilt { display: none; position: absolute; z-index: 5; left: var(--edge); top: 5.1rem; min-height: 2.5rem; padding: 0 .8rem; font-size: .875rem; font-weight: 600; color: #f4f4f4; background: rgba(21, 21, 21, .85); border: 1.5px solid #6a6a6a; cursor: pointer; }
+.mfilt[aria-expanded="true"] { border-color: #f4f4f4; }
+.mlol { margin-bottom: .45rem; font-size: .9375rem; font-style: italic; color: var(--amber); }
+.msw { position: relative; display: inline-flex; align-items: center; gap: .55rem; min-height: 2.25rem; font-size: .875rem; font-weight: 600; color: #f4f4f4; cursor: pointer; user-select: none; }
+.msw input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.msw .trk { position: relative; width: 2.5rem; height: 1.4rem; border-radius: 1rem; background: #4a4a4a; transition: background 160ms ease; flex: none; }
+.msw .trk::after { content: ""; position: absolute; top: .15rem; left: .15rem; width: 1.1rem; height: 1.1rem; border-radius: 50%; background: #f4f4f4; transition: transform 200ms cubic-bezier(.2, .8, .2, 1); }
+.msw input:checked + .trk { background: var(--amber); }
+.msw input:checked + .trk::after { transform: translateX(1.1rem); background: #151515; }
+.msw input:focus-visible + .trk { outline: 2px solid #fff; outline-offset: 2px; }
+@media (max-width: 700px) {
+  .mfilt { display: block; }
+  .msws { display: none; right: auto; left: var(--edge); bottom: auto; top: 8rem; padding: .5rem .8rem; background: rgba(21, 21, 21, .92); border: 1px solid #3d3d3d; }
+  .msws.open { display: flex; }
+}
+@media (prefers-reduced-motion: reduce) { .msw .trk, .msw .trk::after { transition: none; } }
 .legend span { display: inline-flex; align-items: center; gap: .4rem; white-space: nowrap; }
 .legend i { width: .6rem; height: .6rem; border-radius: 50%; display: inline-block; }
 .legend a { color: #d4d4d4; text-underline-offset: 3px; }
@@ -99,7 +116,7 @@ canvas:focus-visible { outline: 3px solid var(--amber); outline-offset: -3px; }
   .hdr { padding-top: .5rem; padding-bottom: .5rem; }
   .hdr .name { font-size: 1.1rem; }
   .hdr nav { column-gap: .8rem; font-size: .8125rem; }
-  .hdr nav a:nth-child(3) { display: none; }
+  .hdr nav a:nth-child(n+3) { display: none; }
   .controls { gap: .6rem; }
   .controls button { min-width: 4.4rem; padding: 0 .6rem; }
   .controls .time { min-width: 5.1rem; font-size: 1.1rem; }
@@ -204,6 +221,45 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
   .hall.up li.p3 button { transition-delay: 0ms; } .hall.up li.p2 button { transition-delay: 150ms; } .hall.up li.p1 button { transition-delay: 300ms; }
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  /* hour bars grow in one after another */
+  .hchart.rev .strip .bar { transform-origin: 50% 100%; }
+  .hchart.rev:not(.in) .strip .bar { transform: scaleY(0); opacity: 0; }
+  .hchart.rev.in .strip .bar { transition: transform 620ms cubic-bezier(.16, 1, .3, 1), opacity 200ms linear; transition-delay: calc(var(--i, 0) * 32ms); }
+  /* the no-show number lands, then the strip wipes in and the red part kicks */
+  .ghost.rev:not(.in) .g-big, .ghost.rev:not(.in) .g-lead p { opacity: 0; }
+  .ghost.rev:not(.in) .gstrip { clip-path: inset(0 100% 0 0); }
+  .ghost.rev.in .g-big { animation: slam 520ms cubic-bezier(.2, .9, .25, 1) both; transform-origin: 0 100%; }
+  .ghost.rev.in .g-lead p { animation: fin 400ms ease-out 380ms both; }
+  .ghost.rev.in .gstrip { clip-path: inset(0 0 0 0); transition: clip-path 800ms cubic-bezier(.16, 1, .3, 1) 420ms; }
+  .ghost.rev.in .gstrip .s-ghost { animation: kick 520ms cubic-bezier(.2, .9, .25, 1) 1150ms both; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* the people's vote: each route slides in, then its comment answers */
+  .pv-sec.rev:not(.in) .rw li > button { opacity: 0; transform: translateX(-1.5rem); }
+  .pv-sec.rev:not(.in) .rwc { opacity: 0; transform: translateY(.5rem); }
+  .pv-sec.rev.in .rw li > button { transition: opacity 380ms ease-out, transform 520ms cubic-bezier(.16, 1, .3, 1); transition-delay: calc(var(--i, 0) * 110ms); }
+  .pv-sec.rev.in .rwc { transition: opacity 500ms ease-out, transform 500ms cubic-bezier(.16, 1, .3, 1); transition-delay: calc(var(--i, 0) * 110ms + 260ms); }
+  /* how it's built: the five steps arrive in order */
+  .pipe-sec.rev:not(.in) .pipe li { opacity: 0; transform: translateY(1.25rem); }
+  .pipe-sec.rev.in .pipe li { transition: opacity 420ms ease-out, transform 560ms cubic-bezier(.16, 1, .3, 1); transition-delay: calc(var(--i, 0) * 170ms); }
+  /* on-time meter fills to its share */
+  .a-meter.rev:not(.in) span { transform: scaleX(0); }
+  .a-meter.rev.in span { transition: transform 1100ms cubic-bezier(.16, 1, .3, 1) 150ms; }
+  /* a vote lands */
+  .thumb.pop { animation: vpop 420ms cubic-bezier(.2, .9, .25, 1); }
+  .thumb.pop svg { animation: vthumb 420ms cubic-bezier(.2, .9, .25, 1); }
+  .thumb.down.pop svg { animation-name: vthumbd; }
+  #rtot.pop { animation: fin 320ms ease-out; }
+}
+@keyframes vpop { 0% { transform: none; } 35% { transform: scale(.94); } 70% { transform: scale(1.04); } 100% { transform: none; } }
+@keyframes vthumbd { 0% { transform: rotate(180deg); } 45% { transform: translateY(.35rem) rotate(192deg) scale(1.25); } 100% { transform: rotate(180deg); } }
+@keyframes vthumb { 0% { transform: none; } 45% { transform: translateY(-.35rem) rotate(-12deg) scale(1.25); } 100% { transform: none; } }
+.a-meter { margin-top: 1rem; height: .6rem; max-width: 36rem; background: rgba(21, 21, 21, .18); }
+.a-meter span { display: block; height: 100%; background: #151515; transform-origin: 0 50%; }
+@keyframes slam { 0% { opacity: 0; transform: scale(2.6); } 55% { opacity: 1; transform: scale(.93); } 78% { transform: scale(1.04); } 100% { opacity: 1; transform: none; } }
+@keyframes kick { 0% { transform: none; } 40% { transform: scaleY(1.5); } 100% { transform: none; } }
+
 /* wide: places 4 to 10 sit beside the podium and share its baseline */
 .hall .nt { display: inline; }
 @media (min-width: 901px) {
@@ -234,9 +290,11 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
 .rate-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2.5rem; }
 .rate-pick, .rate-votes, .rate-stage { min-width: 0; }
 @media (min-width: 901px) {
-  .rate-grid { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); column-gap: 4.5rem; align-items: start; }
+  .rate-grid { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); grid-template-rows: auto 1fr; column-gap: 4.5rem; align-items: start; }
   .rate-pick { grid-column: 1; grid-row: 1; }
-  .rate-votes { grid-column: 1; grid-row: 2; }
+  /* the list never makes the section taller than the right side: it takes the height left over and scrolls */
+  .rate-votes { grid-column: 1; grid-row: 2; align-self: stretch; height: 0; min-height: max(100%, 13rem); display: flex; flex-direction: column; }
+  .rate-votes #rvotes { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; scrollbar-width: thin; margin-left: -.35rem; padding: .2rem 1.25rem .2rem .35rem; }
   .rate-stage { grid-column: 2; grid-row: 1 / span 2; }
 }
 .rfind { position: relative; max-width: 26rem; }
@@ -270,6 +328,10 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
 .thumb.up[aria-pressed="true"] { background: var(--amber); }
 .thumb.down[aria-pressed="true"] { background: var(--hot); }
 .r-verdict { margin-top: 1rem; min-height: 1.5em; font-size: 1.25rem; font-weight: 600; }
+#rbody::placeholder { color: #a8a8a8; opacity: 1; }
+.r-share { margin-top: 1.25rem; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; }
+.r-share button { min-height: 2.75rem; padding: 0 1rem; font-weight: 700; color: inherit; background: none; border: 2px solid currentColor; cursor: pointer; }
+.r-share span { color: var(--rq); font-size: .9375rem; }
 .r-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: 1.25rem 1.5rem; margin-top: 1.75rem; }
 .r-facts dt { color: var(--rq); font-size: .9375rem; }
 .r-facts dd { font-weight: 800; font-stretch: 66%; font-size: clamp(2rem, 3.4vw, 2.75rem); line-height: 1; font-variant-numeric: tabular-nums; }
@@ -285,6 +347,12 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
 .vrow .va { display: flex; gap: 0 .75rem; margin-left: auto; }
 .vrow .va button { min-height: 2.75rem; min-width: 2.75rem; padding: 0 .1rem; font-size: .9375rem; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; }
 .v-none { color: var(--rq); max-width: 32ch; }
+.vrow .vgap { width: 1.25rem; flex: none; }
+.vmine { flex: 1 0 100%; padding: 0 0 .7rem 1.85rem; }
+.vmh { color: var(--rq); font-size: .8125rem; }
+.vmine .rq { font-size: 1.0625rem; margin-top: .15rem; }
+.vsaid { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+.vsaid button { flex: none; min-height: 2.25rem; padding: 0 .1rem; font-size: .875rem; color: inherit; background: none; border: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; }
 
 /* ---------- latest rider comments: top-left of the first screen, on a soft scrim like the figure block ---------- */
 .feed { position: absolute; z-index: 4; left: 0; top: 3.75rem; width: min(28rem, 100%); padding: .9rem 1.75rem .9rem var(--edge); }
@@ -300,12 +368,51 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
 .fi .fb { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-size: .9375rem; line-height: 1.3; color: #f4f4f4; }
 .fi .ft { grid-column: 2; margin-top: .1rem; font-size: .8125rem; color: #b8b8b8; }
 .feed-none { font-size: .9375rem; line-height: 1.35; color: #e8e8e8; max-width: 28ch; }
-.feed-none a { text-underline-offset: 3px; text-decoration-thickness: 2px; }
-.feed-none a:hover { color: var(--amber); }
+.feed-cta { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem; margin-top: .7rem; font-size: .875rem; color: #c9c9c9; }
+.feed-cta a { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 1.1rem; background: var(--amber); color: #151515; font-weight: 700; font-stretch: 78%; font-size: 1.0625rem; text-decoration: none; border-radius: 3px; }
+.feed-cta a:hover { background: #fff; }
+.rw li { border-bottom: 1px solid var(--line); }
+.rw button { width: 100%; min-height: 3.5rem; display: grid; grid-template-columns: 4rem minmax(0, 1fr) auto; column-gap: 1rem; align-items: baseline; padding: .7rem 0; text-align: left; color: inherit; background: none; border: 0; cursor: pointer; font: inherit; }
+.rw .rn { grid-row: 1 / span 2; font-weight: 800; font-stretch: 66%; font-size: 2.25rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.rw .nm { font-weight: 600; }
+.rw .vt { font-weight: 700; text-align: right; }
+.rw .dt { grid-column: 2 / -1; color: var(--quiet); font-size: .9375rem; }
+.rw button:hover .nm { text-decoration: underline; text-underline-offset: 3px; }
+.pv-sec { background: var(--cell); }
+.pv-sec h3 { font-size: clamp(1.6rem, 3vw, 2.25rem); margin-bottom: .4rem; }
+.pv-sec .sub { color: var(--quiet); }
+.pv-h, .rw li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 5rem; }
+.pv-h { margin-top: 2rem; }
+.pv-h h4 { font-size: 1.25rem; font-weight: 700; font-stretch: 78%; padding-bottom: .6rem; border-bottom: 2px solid var(--ink); }
+.rw li { border-bottom: 0; align-items: stretch; }
+.rw li > button { border-bottom: 1px solid var(--line); }
+.rw li > button { align-content: center; }
+.rwc { display: flex; flex-direction: column; justify-content: center; padding: .7rem 0; }
+.rq { font-style: italic; font-size: 1.1875rem; line-height: 1.35; overflow-wrap: anywhere; }
+.rl { margin-top: .2rem; color: var(--quiet); font-size: .875rem; }
+.rwn { color: var(--quiet); font-size: .9375rem; }
+.lk[aria-pressed="true"] { font-weight: 700; text-decoration: none; }
+@media (max-width: 800px) {
+  .pv-h, .rw li { grid-template-columns: minmax(0, 1fr); }
+  .rw li > button { border-bottom: 0; }
+  .rwc { padding: 0 0 .9rem 5rem; }
+}
+.picks ul { align-items: flex-start; }
+.picks button { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; text-decoration: none; }
+.picks .pn { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; line-height: 1.5; }
+.picks button small { font-size: .75rem; font-weight: 400; font-stretch: 100%; color: var(--rq); text-decoration: none; margin-top: -.1rem; }
+.picks button { text-align: left; }
+.dm { position: absolute; z-index: 3; inset: 0; overflow: hidden; pointer-events: none; }
+.dm span { position: absolute; left: 0; white-space: nowrap; font-size: 1.25rem; font-weight: 600; line-height: 1; color: #f4f4f4; text-shadow: 0 0 6px #151515, 0 0 2px #151515, 0 1px 10px rgba(21,21,21,.9); will-change: transform; }
+.dm b.in { margin: 0; }
+.dm b { font-weight: 800; font-stretch: 66%; font-size: 1.5rem; color: var(--amber); margin-right: .55rem; font-variant-numeric: tabular-nums; }
+.feed.dm-on { top: 9.25rem; }
+.feed.dm-on .feed-h { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.feed.dm-on .feed-list, .feed.dm-on .feed-none { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 @keyframes fin { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: no-preference) { .fi.new { animation: fin .6s ease-out; } }
 /* phones: no room over the map, so the feed becomes a band directly under it */
-@media (max-width: 600px) {
+@media (max-width: 700px) {
   .feed { position: static; width: auto; padding: 1.25rem var(--edge) 1.1rem; background: var(--dark); color: var(--light); }
   .feed::before { display: none; }
 }
@@ -328,7 +435,8 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
 .r-count { margin-left: auto; color: var(--rq); font-size: .9375rem; font-variant-numeric: tabular-nums; }
 .r-count.over { color: var(--rerr); font-weight: 700; }
 .r-rule { color: var(--rq); font-size: .9375rem; }
-.clist { margin-top: 1.25rem; }
+/* about four comments tall, then it scrolls, so a busy route never stretches the section */
+.clist { margin-top: 1.25rem; max-height: 23rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; scrollbar-width: thin; padding-right: 1rem; }
 .crow { display: grid; gap: .2rem; padding: .85rem 0; border-bottom: 1px solid var(--rline); }
 .cb { overflow-wrap: anywhere; font-size: 1.0625rem; line-height: 1.4; }
 .cm { display: flex; align-items: center; gap: 1rem; color: var(--rq); font-size: .875rem; }
@@ -376,7 +484,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
   .strip { height: 9rem; gap: 2px; }
   .hours { gap: 2px; font-size: .6875rem; }
 }
-@media (max-width: 360px) { .hdr nav a:nth-child(1) { display: none; } }
+@media (max-width: 360px) { .hdr nav a:nth-child(2) { display: none; } }
 @media (max-width: 420px) {
   .hall li:not(.pd) button { grid-template-columns: 1.3rem auto minmax(0, 1fr); }
   .hall li:not(.pd) .late { grid-column: 3; text-align: left; display: flex; align-items: baseline; gap: .4rem; }
@@ -409,7 +517,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
 <section class="first" id="first" aria-label="Map of late buses">
   <header class="hdr" id="hdr">
     <a class="name" href="#top">NoSeeTranspo</a>
-    <nav aria-label="Main"><a href="#analysis">The analysis</a><a href="#how">How it's built</a><a href="#about">How we measure</a></nav>
+    <nav aria-label="Main"><a href="#rate">Rate your route</a><a href="#analysis">The analysis</a><a href="#how">How it's built</a><a href="#about">How we measure</a></nav>
   </header>
 
   <div class="figblock" id="figblock">
@@ -427,15 +535,25 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     </div>
   </div>
 
+  <div class="dm" id="dm" aria-hidden="true"></div>
   <aside class="feed" id="feed" aria-labelledby="feed-h" hidden>
     <h2 class="feed-h" id="feed-h">What riders are saying</h2>
     <ul class="feed-list" id="feed-list"></ul>
     <p class="feed-none" id="feed-none" hidden></p>
+    <p class="feed-cta"><a href="#rate">Rate your route</a><span id="feed-count"></span></p>
   </aside>
 
   <div class="mapcol" id="mapcol">
     <canvas id="stage" role="application" tabindex="0" aria-label="Map of Ottawa's bus and O-Train routes drawn from OC Transpo route shapes, with dots moving along them coloured by how late each route ran at that hour. Dot positions are illustrative."></canvas>
     <div class="tip" id="tip" hidden></div>
+    <button type="button" class="mfilt" id="mfilt" aria-expanded="false" aria-controls="msw">Filter routes</button>
+    <div class="msws" id="msw" role="group" aria-label="Routes on the map">
+      <p class="mlol" id="mlol" hidden>lol, imagine going to uottawa</p>
+      <label class="msw"><input type="checkbox" role="switch" class="mstu" data-campus="cu"><span class="trk" aria-hidden="true"></span>I'm a Carleton student</label>
+      <label class="msw"><input type="checkbox" role="switch" class="mstu" data-campus="uo"><span class="trk" aria-hidden="true"></span>I'm a uOttawa student</label>
+      <label class="msw"><input type="checkbox" role="switch" id="sw-far" checked><span class="trk" aria-hidden="true"></span>Outer suburbs</label>
+      <label class="msw"><input type="checkbox" role="switch" id="sw-school"><span class="trk" aria-hidden="true"></span>School routes</label>
+    </div>
     <div class="legend" id="legend" aria-hidden="true">
       <span><i style="background:#e8e8e8"></i>Under 2 min late</span>
       <span><i style="background:#ffb81c"></i>2 to 5 min</span>
@@ -478,7 +596,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
   var MAX_DOTS = 40;              // per route
   var BUS_M_PER_MIN = 200;        // illustrative speed along the line, metres per simulated minute
   var SPEED = 8;                  // replay minutes per real second (slow enough that rush hour lasts a while)
-  var MIN_HOUR_ARR = 20, MIN_RANK_ARR = 200, DBT_TESTS = 34;
+  var MIN_HOUR_ARR = 20, MIN_RANK_ARR = 200, DBT_TESTS = 36;
   var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var BUSY_ARR = 215;              // routes with at least this many arrivals in the data get the stronger line tier
   var HOME_STATIONS = ["tunney's pasture", "baseline", "rideau", "blair", "south keys", "hurdman", "cyrville"];
@@ -558,14 +676,14 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
       }
       var rr = rng(hashStr("dots" + k)), seed = rr(), dots = [];
       for (var i = 0; i < MAX_DOTS; i++) dots.push(((i * 0.6180339887) + seed) % 1);
-      var rt = { num: k, name: r.name, byHour: byHour, dayRows: r.days, paths: paths, loop: loop, dots: dots, has: !!(sh && loop > 0), rail: !!(sh && sh.rail), nDays: use.length, fullDays: full.length > 0, arr: A, late: A ? S / A : 0, ot: A ? O / A : 0 };
+      var rt = { num: k, name: r.name, byHour: byHour, dayRows: r.days, paths: paths, loop: loop, dots: dots, has: !!(sh && loop > 0), rail: !!(sh && sh.rail), school: isSchool(k), far: isFar(paths), cu: servesCampus("cu", r.name, paths), uo: servesCampus("uo", r.name, paths), nDays: use.length, fullDays: full.length > 0, arr: A, late: A ? S / A : 0, ot: A ? O / A : 0 };
       state.routes.push(rt); state.byNum[k] = rt;
       if (!rt.has) state.noShape++;
     });
     Object.keys(shapes.routes).forEach(function (k) {
       if (state.byNum[k]) return;
       var sh = shapes.routes[k];
-      state.extra.push({ rail: sh.rail, paths: sh.shapes.map(makePath) });
+      var xp = sh.shapes.map(makePath); state.extra.push({ rail: sh.rail, school: isSchool(k), far: isFar(xp), cu: servesCampus("cu", sh.name, xp), uo: servesCampus("uo", sh.name, xp), paths: xp });
     });
     state.stations = (shapes.stations || []).map(function (s) { var m = toM(s[1], s[2]); return { n: s[0], x: m[0], y: m[1] }; });
     var hx0 = Infinity, hy0 = Infinity, hx1 = -Infinity, hy1 = -Infinity, hn = 0;
@@ -762,6 +880,30 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
   }
 
   // The network is drawn once and reused every frame. Redrawn on resize, when the selection changes, and per frame while the camera moves.
+  // OC Transpo's 600-series are school routes. They are left off the map unless the switch is on, or one is picked.
+  function isSchool(k) { return /^6\d\d$/.test(k); }
+  // "Outer suburbs": a route that never comes within 10 km of Parliament Hill. Shown unless that switch is turned off.
+  var FAR_M = 10000;
+  function isFar(paths) {
+    var c = toM(-75.6972, 45.4215), lim = FAR_M * FAR_M, any = false;
+    for (var j = 0; j < paths.length; j++) { var p = paths[j]; for (var i = 0; i < p.xs.length; i++) { any = true; var dx = p.xs[i] - c[0], dy = p.ys[i] - c[1]; if (dx * dx + dy * dy < lim) return false; } }
+    return any;
+  }
+  // Campus filter: a route counts if its line passes within 300 m of the campus, or its name says so.
+  var CAMPUS = {
+    cu: { word: /carleton/i, pts: [[-75.6960, 45.3862], [-75.6975, 45.3835], [-75.6945, 45.3890]] },
+    uo: { word: /uottawa|university of ottawa/i, pts: [[-75.6827, 45.4208], [-75.6831, 45.4231], [-75.6850, 45.4248]] }
+  };
+  function servesCampus(key, name, paths) {
+    var c = CAMPUS[key];
+    if (c.word.test(name || "")) return true;
+    for (var q = 0; q < c.pts.length; q++) {
+      var m = toM(c.pts[q][0], c.pts[q][1]);
+      for (var j = 0; j < paths.length; j++) { var p = paths[j]; for (var i = 0; i < p.xs.length; i++) { var dx = p.xs[i] - m[0], dy = p.ys[i] - m[1]; if (dx * dx + dy * dy < 90000) return true; } }
+    }
+    return false;
+  }
+  function off(rt) { return rt !== state.sel && ((rt.school && !state.school) || (rt.far && state.far === false) || (state.campus && !rt[state.campus])); }
   function drawBase() {
     var W = state.W, H = state.H, sel = state.sel, hl = !!(sel && sel.has);
     if (!W) return;
@@ -771,8 +913,8 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     // three bus tiers by total arrivals, one path and one stroke each so overlaps do not stack into bright blobs
     var tierBusy = [], tierRest = [], tierNone = [], railPaths = [];
     function add(rt, tier) { var dst = rt.rail ? railPaths : tier; dst.push.apply(dst, rt.paths); }
-    state.extra.forEach(function (rt) { add(rt, tierNone); });
-    state.routes.forEach(function (rt) { if (rt.has && rt !== sel) add(rt, rt.arr >= BUSY_ARR ? tierBusy : tierRest); });
+    state.extra.forEach(function (rt) { if (!off(rt)) add(rt, tierNone); });
+    state.routes.forEach(function (rt) { if (rt.has && rt !== sel && !off(rt)) add(rt, rt.arr >= BUSY_ARR ? tierBusy : tierRest); });
     var dim = hl ? .5 : 1;
     bctx.strokeStyle = "rgba(255,255,255," + (.05 * dim) + ")"; bctx.lineWidth = .8; strokePaths(bctx, tierNone);
     bctx.strokeStyle = "rgba(255,255,255," + (.10 * dim) + ")"; bctx.lineWidth = .8; strokePaths(bctx, tierRest);
@@ -830,7 +972,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     var rad = { "#e8e8e8": R * .65, "#ffb81c": R * .95, "#ff5a3c": R * 1.3 }, alp = { "#e8e8e8": .6, "#ffb81c": .85, "#ff5a3c": 1 };
     var fb = state.hide[0] || [0, 0, 0, 0], lg = state.hide[1], zm = state.hide[4], fdd = state.hide[5] || [0, 0, 0, 0];
     state.routes.forEach(function (rt) {
-      if (!rt.has) return;
+      if (!rt.has || off(rt)) return;
       var info = hourInfo(rt, t);
       if (info.n <= 0) return;
       var col = colorFor(info.late), v = BUS_M_PER_MIN * t;
@@ -878,13 +1020,29 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     if (run) readout(false);
     requestAnimationFrame(frame);
   }
+  function wireSwitches() {
+    $("sw-school").addEventListener("change", function () { state.school = this.checked; drawBase(); draw(); });
+    var stu = document.querySelectorAll(".mstu");
+    Array.prototype.forEach.call(stu, function (b) {
+      b.addEventListener("change", function () {
+        state.campus = b.checked ? b.getAttribute("data-campus") : null;
+        Array.prototype.forEach.call(stu, function (o) { if (o !== b) o.checked = false; });
+        $("mlol").hidden = state.campus !== "uo";
+        updateHide(); drawBase(); draw();
+      });
+    });
+    $("mfilt").addEventListener("click", function () {
+      var open = $("msw").classList.toggle("open"); this.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+    $("sw-far").addEventListener("change", function () { state.far = this.checked; drawBase(); draw(); });
+  }
   function setPlaying(p) { state.playing = p; $("play").textContent = p ? "Pause" : "Play"; }
 
   // ---- map picking ----
   function pickAt(px, py) {
     var best = null, bd = 100, s = state.cs, ox = state.cox, oy = state.coy;
     state.routes.forEach(function (rt) {
-      if (!rt.has) return;
+      if (!rt.has || off(rt)) return;
       rt.paths.forEach(function (p) {
         for (var i = 1; i < p.xs.length; i++) {
           var ax = p.xs[i - 1] * s + ox, ay = p.ys[i - 1] * s + oy, bx = p.xs[i] * s + ox, by = p.ys[i] * s + oy;
@@ -900,23 +1058,66 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
 
   // ---- route selection and the analysis ----
   function scrollToEl(el) { el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" }); }
+  // The big figure counts from what it shows now to the new value (from 0.0 on first load).
+  var bigAnim = 0, bigNow = 0;
+  function setBig(v) {
+    var el = $("bignum");
+    if (bigAnim) cancelAnimationFrame(bigAnim);
+    if (reduce || !window.requestAnimationFrame || typeof v !== "number") { bigNow = v; el.textContent = fmt1(v); return; }
+    var from = bigNow, t0 = null, dur = 800;
+    function step(ts) {
+      if (t0 === null) t0 = ts;
+      var k = Math.min(1, (ts - t0) / dur), e = 1 - Math.pow(1 - k, 4);
+      bigNow = from + (v - from) * e; el.textContent = fmt1(bigNow);
+      if (k < 1) bigAnim = requestAnimationFrame(step); else { bigAnim = 0; bigNow = v; el.textContent = fmt1(v); }
+    }
+    bigAnim = requestAnimationFrame(step);
+  }
   // First-screen text: the city, or the picked route, in the same big figure.
   function renderFirst() {
     var rt = state.sel, L = state.summary.latest;
     $("acts").hidden = !rt;
     feedScopeChanged();
     if (!rt) {
-      $("bignum").textContent = fmt1(L.avg_min_late);
-      $("line").textContent = "Average on " + longDate(L.service_date) + ".";
+      setBig(L.avg_min_late);
+      $("line").textContent = "How late Ottawa's buses ran on " + longDate(L.service_date) + ", on average.";
       return;
     }
     var n = rt.nDays;
-    $("bignum").textContent = fmt1(rt.late);
+    setBig(rt.late);
     $("line").textContent = rt.num + " " + plain(rt) + ". " + pct(rt.ot) + " on time, " + nf(rt.arr) + " arrivals over " + n + (rt.fullDays ? " full" : "") + (n === 1 ? " day." : " days.") + (rt.has ? "" : " Its line is not on the map.");
   }
+  // Every route has its own link: ?route=7 opens the page on that route.
+  function routeUrl(rt) { return location.origin + location.pathname + (rt ? "?route=" + encodeURIComponent(rt.num) : ""); }
+  function setUrl(rt) { try { history.replaceState(null, "", routeUrl(rt) + location.hash); } catch (e) {} }
+  function shareText(rt) {
+    return "The " + rt.num + " runs " + fmt1(rt.late) + " min late on average" + (rt.rank ? ", #" + rt.rank + " latest of " + state.ranked.length + " routes in Ottawa" : "") + ".";
+  }
+  function shareRoute(rt, btn) {
+    var url = routeUrl(rt), out = $("rshared"), label = btn.getAttribute("data-label") || btn.textContent;
+    btn.setAttribute("data-label", label);
+    var say = function (t) {
+      if (t === "Link copied.") { btn.textContent = t; setTimeout(function () { btn.textContent = label; }, 1800); }
+      else if (out) out.textContent = t;
+    };
+    if (navigator.share && window.matchMedia("(pointer: coarse)").matches) { navigator.share({ title: "NoSeeTranspo", text: shareText(rt), url: url }).catch(function () {}); return; }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(shareText(rt) + " " + url).then(function () { say("Link copied."); }, function () { say(url); });
+    else say(url);
+  }
+  function openFromLink() {
+    var k = null; try { k = new URLSearchParams(location.search).get("route"); } catch (e) {}
+    var rt = k && state.byNum[k.toUpperCase()] || state.byNum[k];
+    if (!rt) return;
+    $("q").value = rt.num + " " + plain(rt); selectRoute(rt);
+    if (state.setRate) state.setRate(rt);
+  }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-share]"); if (!b) return;
+    var rt = state.byNum[b.getAttribute("data-share")]; if (rt) shareRoute(rt, b);
+  });
   function selectRoute(rt) {
     if (!state.sel) state.back = snapView();
-    state.sel = rt;
+    state.sel = rt; setUrl(rt);
     renderFirst(); renderAnalysis(rt); updateHide();
     flyTo(rt.has ? targetCam(rt) : homeCam(), CAM_MS, rt.has ? "route" : "home");
     drawBase(); draw();
@@ -929,7 +1130,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     if (narrowMQ.matches) $("q").blur();
   }
   function clearRoute(focusSearch) {
-    state.sel = null; state.back = null; $("q").value = "";
+    state.sel = null; state.back = null; $("q").value = ""; setUrl(null);
     renderFirst(); renderAnalysis(null); updateHide();
     flyTo(homeCam(), CAM_MS, "home");
     drawBase(); draw();
@@ -990,7 +1191,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
       '<div><dt><i style="background:var(--hot)"></i>Never showed up</dt><dd>' + nf(g) + '<small>' + pct1(g / tot) + '</small></dd></div>' +
       '<div><dt><i style="background:var(--amber)"></i>Cancelled</dt><dd>' + nf(c) + '<small>' + pct1(c / tot) + '</small></dd></div></dl>' +
       '<p class="g-def">A never-showed trip is one that was scheduled, had no bus position all day and had no cancellation notice. Cancelled trips are counted apart. Buses only: OC Transpo\'s live feed has no train positions.</p>' +
-      '<p class="g-caveat">Still being checked: this is ' + M.days_collected + ' days of data.</p></div></section>';
+      '<p class="g-caveat">Still being checked: a bus with its tracker off would also land here, and this is only ' + M.days_collected + ' days of data.</p></div></section>';
   }
   function pipeHtml(L, M) {
     var missed = (100 - M.uptime_pct * 100).toFixed(1);
@@ -1011,7 +1212,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     var el = $("analysis"), L = state.summary.latest, M = state.summary.meta, html;
     var worstList = state.hs.slice(0, 10), hs0 = state.hs[0];
     var PL = ["worst", "second worst", "third worst"], PN = ["1", "2", "3"], top0 = worstList[0] ? worstList[0].avg_min_late : 1;
-    var worstHtml = '<div class="worst"><h3>Hall of Shame</h3><p class="sub">Average minutes late, ' + esc(shortDate(hs0.from_date)) + ' to ' + esc(shortDate(hs0.to_date)) + '. Pick one to see it on the map.</p><p class="fine">Block height is minutes late.</p><ol class="hall' + (state.risen || reduce ? ' up' : '') + '" id="hall" role="list">' +
+    var worstHtml = '<div class="worst"><h3>Hall of Shame</h3><p class="sub">Average minutes late, ' + esc(shortDate(hs0.from_date)) + ' to ' + esc(shortDate(hs0.to_date)) + '. Pick one to see it on the map.</p><p class="fine">Block height is minutes late.</p><ol class="hall' + (reduce ? ' up' : '') + '" id="hall" role="list">' +
       worstList.map(function (r, i) {
         var ok = !!state.byNum[r.route_short_name], nmx = esc(r.route_long_name.replace(/ <> /g, " to "));
         if (i < 3) {
@@ -1024,9 +1225,9 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     if (!rt) {
       html = '<div class="a-band"><div class="a-inner">' +
         '<div class="a-actions"><button type="button" data-act="search">Find your route</button><button type="button" data-act="map">Back to the map</button></div>' +
-        '<div class="a-top"><div><h2 id="a-title" tabindex="-1">Ottawa, ' + esc(longDate(L.service_date)) + '</h2><p class="a-fact">' + pct(L.pct_on_time) + ' of ' + nf(L.arrivals) + ' arrivals were on time.</p><p class="a-rank">On time means no more than 1 minute early or 5 minutes late. Pick a route to see how it did.</p></div></div>' +
-        '</div></div><div class="a-body">' + cityHours() + '</div>' + tail +
-        '<div class="a-body">' + worstHtml + '</div>' + rateHtml() + pipe;
+        '<div class="a-top"><div><h2 id="a-title" tabindex="-1">Ottawa, ' + esc(longDate(L.service_date)) + '</h2><p class="a-fact">' + pct(L.pct_on_time) + ' of ' + nf(L.arrivals) + ' arrivals were on time.</p><div class="a-meter" aria-hidden="true"><span style="width:' + (L.pct_on_time * 100).toFixed(1) + '%"></span></div><p class="a-rank">On time means no more than 1 minute early or 5 minutes late. Pick a route to see how it did.</p></div></div>' +
+        '</div></div>' + rateHtml() + ridersHtml() + '<div class="a-body">' + cityHours() + '</div>' + tail +
+        '<div class="a-body">' + worstHtml + '</div>' + pipe;
       el.innerHTML = html; armRise(); wireRate(); return;
     }
     var hrs = [], ok = [], i, x;
@@ -1054,18 +1255,18 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
       return '<tr><td>' + esc(dayName(d.service_date)) + (d.complete ? "" : '<span class="part">partial day</span>') + '</td><td>' + nf(d.arrivals) + '</td><td>' + fmt1(d.avg_min_late) + ' min</td><td>' + pct(d.pct_on_time) + '</td></tr>';
     }).join("");
     html = '<div class="a-band"><div class="a-inner">' +
-      '<div class="a-actions"><button type="button" data-act="map">Back to the map</button><button type="button" data-act="search">Pick another route</button><button type="button" data-act="clear">Back to downtown</button></div>' +
+      '<div class="a-actions"><button type="button" data-act="map">Back to the map</button><button type="button" data-share="' + esc(rt.num) + '">Share this route</button><button type="button" data-act="search">Pick another route</button><button type="button" data-act="clear">Back to downtown</button></div>' +
       '<div class="a-top"><div class="a-num">' + esc(rt.num) + '</div><div><h2 id="a-title" tabindex="-1">' + esc(plain(rt)) + '</h2><p class="a-rank">' + esc(rankTxt) + '</p></div></div>' +
       '</div></div><div class="a-body">' +
-      '<dl class="stats"><div><dt>Average late</dt><dd>' + fmt1(rt.late) + ' min</dd></div><div><dt>On time</dt><dd>' + pct(rt.ot) + '</dd></div><div><dt>What this covers</dt><dd>' + nf(rt.arr) + '<small>arrivals over ' + rt.nDays + (rt.fullDays ? ' full' : '') + (rt.nDays === 1 ? ' day' : ' days') + '</small></dd></div></dl>' +
+      '<dl class="stats"><div><dt>Average delay</dt><dd>' + fmt1(rt.late) + ' min</dd></div><div><dt>On time</dt><dd>' + pct(rt.ot) + '</dd></div><div><dt>What this covers</dt><dd>' + nf(rt.arr) + '<small>arrivals over ' + rt.nDays + (rt.fullDays ? ' full' : '') + (rt.nDays === 1 ? ' day' : ' days') + '</small></dd></div></dl>' +
       '<h3>Lateness by hour</h3><p class="sub">Average minutes late for each hour of the day, over the ' + nDays + (nDays === 1 ? ' day' : ' days') + ' collected. Hours with fewer than ' + MIN_HOUR_ARR + ' arrivals are drawn dashed and left out of best and worst.</p>' +
       '<div class="hchart"><ol class="strip" role="img" aria-label="' + esc(ok.length > 1 ? 'Lateness by hour for route ' + rt.num + '. Worst hour ' + h12(worst) + ', ' + fmt1(hrs[worst].avg_min_late) + ' minutes late. Best hour ' + h12(best) + ', ' + fmt1(hrs[best].avg_min_late) + ' minutes late.' : 'Lateness by hour for route ' + rt.num) + '">' + bars + '</ol>' +
       '<ol class="hours" aria-hidden="true">' + ticks + '</ol></div>' +
       '<div class="hl">' + hl + '</div>' +
       (ok.length > 1 ? '<p class="fine">The worst and best hours have a heavy outline.</p>' : '') +
-      '<div class="days"><table><caption>Day by day</caption><thead><tr><th scope="col">Day</th><th scope="col">Arrivals</th><th scope="col">Average late</th><th scope="col">On time</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+      '<div class="days"><table><caption>Day by day</caption><thead><tr><th scope="col">Day</th><th scope="col">Arrivals</th><th scope="col">Average delay</th><th scope="col">On time</th></tr></thead><tbody>' + rows + '</tbody></table>' +
       (anyPartial ? '<p class="fine">Partial days were not collected for the whole day, so they are left out of the averages above.</p>' : '') + '</div>' +
-      '</div>' + tail + '<div class="a-body">' + worstHtml + '</div>' + rateHtml() + pipe;
+      '</div>' + rateHtml() + ridersHtml() + tail + '<div class="a-body">' + worstHtml + '</div>' + pipe;
     el.innerHTML = html; armRise(); wireRate();
   }
 
@@ -1128,7 +1329,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     var picks = "";
     if (!state.sel) {
       var five = state.hs.slice(0, 5).filter(function (r) { return state.byNum[r.route_short_name]; });
-      if (five.length) picks = '<div class="picks"><p>Or start with the five latest:</p><ul>' + five.map(function (r) { return '<li><button type="button" data-rpick="' + esc(r.route_short_name) + '" aria-label="Route ' + esc(r.route_short_name) + '">' + esc(r.route_short_name) + '</button></li>'; }).join("") + '</ul></div>';
+      if (five.length) picks = '<div class="picks"><p>Or start with the five latest:</p><ul>' + five.map(function (r) { return '<li><button type="button" data-rpick="' + esc(r.route_short_name) + '" aria-label="Route ' + esc(r.route_short_name) + '"><span class="pn">' + esc(r.route_short_name) + '</span></button></li>'; }).join("") + '</ul></div>';
     }
     return '<section class="sec rate" id="rate" aria-labelledby="rate-h"><div class="sec-in rate-grid">' +
       '<div class="rate-pick"><h3 id="rate-h">Rate your route</h3><p class="sub">The numbers say one thing. What do you say? Anonymous, no sign-up.</p>' +
@@ -1136,10 +1337,106 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
       '<input id="rq" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="rlist" placeholder="Route number or name" spellcheck="false" enterkeyhint="go">' +
       '<ul class="rlist" id="rlist" role="listbox" aria-label="Matching routes" hidden></ul><p class="sr-only" id="rstatus" role="status" aria-live="polite"></p></form>' + picks + '</div>' +
       '<div class="rate-stage"><div id="rstage"></div></div>' +
-      '<div class="rate-votes" id="rvbox"><h4 id="rvh" tabindex="-1">Your votes</h4><div id="rvotes"></div></div></div></section>';
+      '<div class="rate-votes" id="rvbox"><h4 id="rvh" tabindex="-1">Your votes and comments</h4><div id="rvotes"></div></div></div></section>';
+  }
+  // What riders voted worst, set beside what the data says. Filled in by paintCommunity().
+  function ridersHtml() {
+    return '<section class="sec pv-sec" id="ridersw"><div class="sec-in"><h3>The people\'s vote</h3><p class="sub">The routes riders dislike most, and what they say about them.</p>' +
+      '<div class="pv-h" aria-hidden="true"><h4>Most disliked routes</h4></div><div id="riders"></div></div></section>';
+  }
+  function paintCommunity() {
+    var tot = api.totals, all = 0;
+    Object.keys(tot).forEach(function (k) { all += (tot[k].up || 0) + (tot[k].down || 0); });
+    Array.prototype.forEach.call(document.querySelectorAll(".picks [data-rpick]"), function (b) {
+      var k = b.getAttribute("data-rpick"), t = tot[k], n = t ? (t.up || 0) + (t.down || 0) : 0, sm = b.querySelector("small");
+      if (!sm) { sm = document.createElement("small"); b.appendChild(sm); }
+      sm.textContent = n ? n + (n === 1 ? " vote" : " votes") : "";
+      b.setAttribute("aria-label", "Route " + k + (n ? ", " + sm.textContent : ""));
+    });
+    var fc = $("feed-count"); if (fc) fc.textContent = all ? all + (all === 1 ? " vote so far" : " votes so far") : "";
+    var wrap = $("ridersw"), box = $("riders"); if (!box) return;
+    wrap.hidden = api.ok === false; if (api.ok === false) return;
+    var rows = Object.keys(tot).filter(function (k) { return state.byNum[k] && tot[k].down > 0; })
+      .sort(function (a, b) { return tot[b].down - tot[a].down || tot[a].up - tot[b].up || (parseInt(a, 10) || 1e6) - (parseInt(b, 10) || 1e6); }).slice(0, 5);
+    if (!rows.length) { box.innerHTML = '<p class="fine">No dislikes yet. Rate a route above and it shows up here.</p>'; return; }
+    box.innerHTML = '<ol class="rw">' + rows.map(function (k) {
+      var rt = state.byNum[k], t = tot[k];
+      var votes = t.down + (t.down === 1 ? " dislike" : " dislikes") + ", " + t.up + (t.up === 1 ? " like" : " likes");
+      return '<li style="--i:' + rows.indexOf(k) + '"><button type="button" data-route="' + esc(k) + '"><span class="rn">' + esc(k) + '</span><span class="nm">' + esc(nice(rt)) + '</span><span class="vt">' + votes + '</span><span class="dt">' + fmt1(rt.late) + ' min late' + (rt.rank ? ', #' + rt.rank + ' latest of ' + state.ranked.length + ' routes' : '') + '</span></button><div class="rwc" data-rc="' + esc(k) + '"></div></li>';
+    }).join("") + '</ol>';
+    paintRouteTops();
+  }
+  // ---- likes on comments, and the most liked ones ----
+  var rtop = {}, pendingLike = {}, myc = {}, vopen = {};   // myc: route number -> this browser's own comments; vopen: rows opened to show them
+  function loadMine() {
+    if (api.ok !== true) return;
+    call("GET", "/api/comments?limit=50&voter=" + encodeURIComponent(voter())).then(function (d) {
+      myc = {}; d.comments.forEach(function (c) { (myc[c.route] || (myc[c.route] = [])).push(c); });
+      renderVotes();
+    }, function () {});
+  }   // rtop: route number -> { c: its top comment or null, loaded, loading }
+  function likeBtn(c) {
+    var b = document.createElement("button"); b.type = "button"; b.className = "lk"; b.setAttribute("data-like", c.id);
+    b.setAttribute("aria-pressed", c.liked ? "true" : "false");
+    b.setAttribute("aria-label", (c.liked ? "Unlike comment: " : "Like comment: ") + c.body + ". " + (c.likes || 0) + (c.likes === 1 ? " like" : " likes"));
+    b.textContent = (c.liked ? "Liked" : "Like") + (c.likes ? " " + c.likes : "");
+    return b;
+  }
+  function eachComment(id, fn) {
+    Object.keys(rcs).forEach(function (k) { rcs[k].items.forEach(function (c) { if (String(c.id) === String(id)) fn(c); }); });
+    Object.keys(rtop).forEach(function (k) { var c = rtop[k].c; if (c && String(c.id) === String(id)) fn(c); });
+  }
+  function loadRouteTop(k) {
+    var e = rtop[k] || (rtop[k] = { c: null, loaded: false, loading: false });
+    if (e.loading || api.ok !== true) return;
+    e.loading = true;
+    call("GET", "/api/comments?sort=top&limit=1&route=" + encodeURIComponent(k) + "&me=" + encodeURIComponent(voter())).then(function (d) {
+      e.loading = false; e.loaded = true; e.c = d.comments[0] || null; paintRouteTops();
+    }, function () { e.loading = false; });
+  }
+  function refreshRouteTops() {
+    Array.prototype.forEach.call(document.querySelectorAll("#riders [data-rc]"), function (el) { loadRouteTop(el.getAttribute("data-rc")); });
+  }
+  // The comment shown beside each route in The people's vote: its most liked one, or its newest. Just the words and the like count.
+  function paintRouteTops() {
+    Array.prototype.forEach.call(document.querySelectorAll("#riders [data-rc]"), function (el) {
+      var k = el.getAttribute("data-rc"), e = rtop[k];
+      el.textContent = "";
+      if (!e || !e.loaded) { if (!e) loadRouteTop(k); return; }
+      if (!e.c) return;
+      var q = document.createElement("p"); q.className = "rq"; q.textContent = e.c.body; el.appendChild(q);
+      if (e.c.likes) { var l = document.createElement("p"); l.className = "rl"; l.textContent = e.c.likes + (e.c.likes === 1 ? " like" : " likes"); el.appendChild(l); }
+    });
+  }
+  function likeComment(id, btn) {
+    if (pendingLike[id] || api.ok !== true) return;
+    var cur = null; eachComment(id, function (c) { if (!cur) cur = c; });
+    if (!cur) return;
+    var inList = $("rcl") && $("rcl").contains(btn);
+    pendingLike[id] = true;
+    call("PUT", "/api/comments/" + encodeURIComponent(id) + "/like", { like: !cur.liked, voter: voter() }).then(function (d) {
+      delete pendingLike[id];
+      eachComment(id, function (c) { c.likes = d.likes; c.liked = d.liked; });
+      paintComments(); paintRouteTops(); refreshRouteTops();
+      if (inList) { var again = $("rcl").querySelector('[data-like="' + id + '"]'); if (again) again.focus({ preventScroll: true }); }
+    }, function (e) {
+      delete pendingLike[id];
+      if (e.status === 404) { dropComment(id); return; }
+      if (inList) cmsg(errMsg(e));
+    });
+  }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-like]");
+    if (b) likeComment(b.getAttribute("data-like"), b);
+  });
+  // A nudge in the empty comment box, picked from what the numbers say about the route.
+  function prompt(rt) {
+    if (rt.arr && rt.late >= 5) return "The " + rt.num + " averages " + fmt1(rt.late) + " min late. What's your worst wait?";
+    if (rt.arr && rt.late < 2.5) return "The numbers say the " + rt.num + " is mostly on time. Does that match your ride?";
+    return "What's the " + rt.num + " like? Late, packed, never shows?";
   }
   function verdict(rt, v) {
-    if (!v) return "Pick a thumb and we will set it against the numbers.";
+    if (!v) return "Like it or not? We'll tell you if the numbers agree.";
     var l = rt.late;
     if (v < 0 && l > 5) return "The data agrees with you.";
     if (v > 0 && l > 5) return "Braver than the numbers.";
@@ -1150,7 +1447,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
   function totalsText(n) {
     var t = api.totals[n];
     if (!t || (!t.up && !t.down)) return "No votes yet.";
-    return (t.up === 1 ? "1 likes it" : t.up + " like it") + ", " + t.down + " don't.";
+    return t.up + (t.up === 1 ? " like" : " likes") + ", " + t.down + (t.down === 1 ? " dislike" : " dislikes") + ".";
   }
   function vmsg(txt) { var el = $("rvmsg"); if (el) el.textContent = txt || ""; }
   function paintVote() {
@@ -1162,6 +1459,11 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     vp.textContent = verdict(rt, v);
     $("rtot").textContent = totalsText(rt.num);
   }
+  function votePop(want) {
+    if (reduce) return;
+    var b = document.querySelector("#rstage [data-vote=" + (want > 0 ? "up" : "down") + "]"), t = $("rtot");
+    [b, t].forEach(function (el) { if (!el) return; el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop"); });
+  }
   function setVote(rt, want) {
     var n = rt.num; if (api.ok === false || pendingVote[n]) return;
     var prev = api.mine[n] || 0, next = prev === want ? 0 : want, old = api.totals[n];
@@ -1169,9 +1471,9 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     if (prev === 1) t.up--; if (prev === -1) t.down--; if (next === 1) t.up++; if (next === -1) t.down++;
     t.up = Math.max(0, t.up); t.down = Math.max(0, t.down);
     api.totals[n] = t; if (next) api.mine[n] = next; else delete api.mine[n];
-    pendingVote[n] = true; vmsg(""); paintVote(); renderVotes();
+    pendingVote[n] = true; vmsg(""); paintVote(); renderVotes(); votePop(want);
     call("PUT", "/api/votes/" + encodeURIComponent(n), { voter: voter(), vote: next }).then(function (d) {
-      delete pendingVote[n]; api.totals[n] = { up: d.up, down: d.down }; paintVote();
+      delete pendingVote[n]; api.totals[n] = { up: d.up, down: d.down }; paintVote(); paintCommunity();
     }, function (e) {
       delete pendingVote[n];
       if (oldT) api.totals[n] = oldT; else delete api.totals[n];
@@ -1190,11 +1492,12 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
       '<div class="r-vote" role="group" aria-label="Your vote on route ' + esc(rt.num) + '"><button type="button" class="thumb up" data-vote="up" aria-pressed="false">' + UP + '<span>Like</span></button><button type="button" class="thumb down" data-vote="down" aria-pressed="false">' + DOWN + '<span>Dislike</span></button></div>' +
       '<p class="r-tot" id="rtot"></p><p class="r-msg" id="rvmsg" role="alert"></p>' +
       '<p class="r-verdict" id="rverdict" role="status"></p>' +
-      '<dl class="r-facts"><div><dt>Average late</dt><dd>' + fmt1(rt.late) + ' min</dd></div><div><dt>On time</dt><dd>' + pct(rt.ot) + '<small>of ' + nf(rt.arr) + ' arrivals</small></dd></div>' +
-      '<div><dt>Rank by lateness</dt><dd>' + (rt.rank ? rt.rank + '<small>of ' + state.ranked.length + ' routes with ' + MIN_RANK_ARR + '+ arrivals</small>' : 'None<small>Fewer than ' + MIN_RANK_ARR + ' arrivals.</small>') + '</dd></div></dl>' +
+      '<dl class="r-facts"><div><dt>Average delay</dt><dd>' + fmt1(rt.late) + ' min</dd></div><div><dt>On time</dt><dd>' + pct(rt.ot) + '<small>of ' + nf(rt.arr) + ' arrivals</small></dd></div>' +
+      '<div><dt>Rank by lateness</dt><dd>' + (rt.rank ? '#' + rt.rank + '<small>latest of ' + state.ranked.length + ' routes with enough trips to rank</small>' : 'None<small>Fewer than ' + MIN_RANK_ARR + ' arrivals.</small>') + '</dd></div></dl>' +
+      '<p class="r-share"><button type="button" data-share="' + esc(rt.num) + '">Share route ' + esc(rt.num) + '</button><span id="rshared" role="status"></span></p>' +
       '<div class="r-talk"><h4 id="rch" tabindex="-1">Comments on route ' + esc(rt.num) + '</h4>' +
       '<form class="r-form" id="rform" novalidate><label for="rbody">Say something about route ' + esc(rt.num) + '</label>' +
-      '<textarea id="rbody" rows="3" autocomplete="off" aria-describedby="rcount rrule"></textarea>' +
+      '<textarea id="rbody" rows="3" autocomplete="off" aria-describedby="rcount rrule" placeholder="' + esc(prompt(rt)) + '"></textarea>' +
       '<div class="r-formrow"><button type="submit" class="r-post" id="rpost">Post</button><span class="r-count" id="rcount">0 / ' + MAXC + '</span></div>' +
       '<p class="r-cerr" id="rcmsg" role="status"></p><p class="r-rule" id="rrule">Anonymous. No links. Be decent.</p></form>' +
       '<div id="rcl"></div></div>';
@@ -1203,14 +1506,18 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     paintComments(); loadRouteComments(rt, false);
   }
   function renderVotes() {
+    paintCommunity();
     var box = $("rvotes"), wrap = $("rvbox"); if (!box) return;
     wrap.hidden = api.ok === false; if (api.ok === false) return;
-    var keys = Object.keys(api.mine).filter(function (k) { return state.byNum[k]; }).sort(function (a, b) { return (parseInt(a, 10) || 1e6) - (parseInt(b, 10) || 1e6) || (a < b ? -1 : 1); });
-    if (!keys.length) { box.innerHTML = '<p class="v-none">No votes yet. Pick a route and tap a thumb.</p>'; return; }
+    var seen = {}, keys = Object.keys(api.mine).concat(Object.keys(myc)).filter(function (k) { if (seen[k] || !state.byNum[k]) return false; seen[k] = true; return true; })
+      .sort(function (a, b) { return (parseInt(a, 10) || 1e6) - (parseInt(b, 10) || 1e6) || (a < b ? -1 : 1); });
+    if (!keys.length) { box.innerHTML = '<p class="v-none">Nothing yet. Pick a route, tap a thumb or leave a comment.</p>'; return; }
     box.innerHTML = '<ul class="vlist">' + keys.map(function (k) {
-      var rt = state.byNum[k], v = api.mine[k], word = v > 0 ? "Liked" : "Disliked";
-      return '<li class="vrow"><button type="button" class="vpick" data-rpick="' + esc(k) + '">' + (v > 0 ? UP : DOWN) + '<span class="sr-only">' + word + ' route </span><span class="vn">' + esc(k) + '</span><span class="vt">' + esc(nice(rt)) + '</span></button>' +
-        '<span class="vl">' + fmt1(rt.late) + ' min late</span><span class="va"><button type="button" data-vswitch="' + esc(k) + '" aria-label="Change route ' + esc(k) + ' to ' + (v > 0 ? "dislike" : "like") + '">Change</button><button type="button" data-vremove="' + esc(k) + '" aria-label="Remove my vote on route ' + esc(k) + '">Remove</button></span></li>';
+      var rt = state.byNum[k], v = api.mine[k] || 0, word = v > 0 ? "Liked" : v < 0 ? "Disliked" : "Commented on", cs = myc[k] || [], open = !!vopen[k] && cs.length;
+      return '<li class="vrow"><button type="button" class="vpick" data-rpick="' + esc(k) + '"' + (cs.length ? ' aria-expanded="' + (open ? "true" : "false") + '"' : '') + '>' + (v > 0 ? UP : v < 0 ? DOWN : '<span class="vgap"></span>') + '<span class="sr-only">' + word + ' route </span><span class="vn">' + esc(k) + '</span><span class="vt">' + esc(nice(rt)) + '</span></button>' +
+        '<span class="vl">' + (cs.length ? cs.length + (cs.length === 1 ? ' comment' : ' comments') : fmt1(rt.late) + ' min late') + '</span>' +
+        (v ? '<span class="va"><button type="button" data-vswitch="' + esc(k) + '" aria-label="Change route ' + esc(k) + ' to ' + (v > 0 ? "dislike" : "like") + '">Change</button><button type="button" data-vremove="' + esc(k) + '" aria-label="Remove my vote on route ' + esc(k) + '">Remove</button></span>' : '') +
+        (open ? '<div class="vmine"><p class="vmh">You said</p>' + cs.map(function (c) { return '<div class="vsaid"><p class="rq">' + esc(c.body) + '</p><button type="button" data-own="' + esc(c.id) + '" aria-label="Delete this comment">Delete</button></div>'; }).join("") + '</div>' : '') + '</li>';
     }).join("") + '</ul>';
   }
 
@@ -1230,7 +1537,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     var t = document.createElement("span"); t.className = "ct"; t.setAttribute("data-t", c.created_at); t.textContent = ago(c.created_at); m.appendChild(t);
     var r = document.createElement("button"); r.type = "button"; r.setAttribute("data-report", c.id); r.setAttribute("aria-label", (reported[c.id] ? "Reported comment: " : "Report comment: ") + c.body);
     if (reported[c.id]) { r.textContent = "Reported"; r.disabled = true; } else r.textContent = "Report";
-    m.appendChild(r);
+    m.appendChild(likeBtn(c)); m.appendChild(r);
     if (isAdmin()) { var d = document.createElement("button"); d.type = "button"; d.setAttribute("data-del", c.id); d.setAttribute("aria-label", "Delete comment " + c.id); d.textContent = "Delete"; m.appendChild(d); }
     li.appendChild(p); li.appendChild(m); return li;
   }
@@ -1255,7 +1562,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     var c = rcs[rt.num] || (rcs[rt.num] = { items: [], more: false, loading: false, loaded: false });
     if (c.loading) return;
     c.loading = true; c.err = "";
-    var q = "/api/comments?route=" + encodeURIComponent(rt.num) + "&limit=10" + (more && c.items.length ? "&before=" + c.items[c.items.length - 1].id : "");
+    var q = "/api/comments?route=" + encodeURIComponent(rt.num) + "&limit=10&me=" + encodeURIComponent(voter()) + (more && c.items.length ? "&before=" + c.items[c.items.length - 1].id : "");
     call("GET", q).then(function (d) {
       c.loading = false; c.loaded = true; syncSkew(d.now);
       c.items = more ? c.items.concat(d.comments) : d.comments; c.more = d.more;
@@ -1274,17 +1581,28 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
       var store = rcs[rt.num] || (rcs[rt.num] = { items: [], more: false, loading: false, loaded: true });
       store.loaded = true; store.items = [c].concat(store.items.filter(function (x) { return x.id !== c.id; }));
       delete drafts[rt.num];
+      refreshRouteTops(); vopen[rt.num] = true; loadMine();
       if (state.rateRt === rt && $("rbody")) { $("rbody").value = ""; countBody(); $("rpost").disabled = false; paintComments(); cmsg("Posted.", true); }
       loadFeed();
     }, function (e) {
       posting = false; if ($("rpost")) $("rpost").disabled = false; cmsg(errMsg(e));
+      if (/Delete one/.test(e.message || "")) { vopen[rt.num] = true; renderVotes(); }   // at the limit: open your comments on this route so one can be removed
     });
   }
   function dropComment(id) {
     Object.keys(rcs).forEach(function (k) { rcs[k].items = rcs[k].items.filter(function (x) { return String(x.id) !== String(id); }); });
     Object.keys(feed.cache).forEach(function (k) { feed.cache[k] = feed.cache[k].filter(function (x) { return String(x.id) !== String(id); }); });
-    paintComments(); loadFeed();
+    paintComments(); refreshRouteTops(); loadFeed(); loadMine();
   }
+  function deleteOwn(id, btn) {
+    btn.disabled = true;
+    call("DELETE", "/api/comments/" + encodeURIComponent(id), { voter: voter() }).then(function () { dropComment(id); }, function (e) {
+      btn.disabled = false; vmsg(e.down ? OFFLINE : e.message);
+    });
+  }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-own]"); if (b) deleteOwn(b.getAttribute("data-own"), b);
+  });
   function deleteComment(id) {
     var tok = adminTok;
     if (!tok) { tok = window.prompt("Admin token"); if (!tok || !tok.trim()) return; tok = adminTok = tok.trim(); }
@@ -1332,6 +1650,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
       state.rateRt = rt; rin.value = rateLabel(rt); rclose(); renderStage();
       rs.textContent = "Route " + rt.num + " picked. Like and dislike buttons are below.";
     }
+    state.setRate = setRate;
     $("rfind").addEventListener("submit", function (e) { e.preventDefault(); });
     rin.addEventListener("input", rrender);
     rin.addEventListener("focus", function () { if (rin.value.trim() && rl.hidden) { rin.select(); } });
@@ -1356,7 +1675,11 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     sec.addEventListener("click", function (e) {
       var b = e.target.closest("button"); if (!b || !sec.contains(b)) return;
       var rt, k;
-      if (b.hasAttribute("data-rpick")) { rt = state.byNum[b.getAttribute("data-rpick")]; if (rt) setRate(rt); }
+      if (b.hasAttribute("data-rpick")) {
+        k = b.getAttribute("data-rpick"); rt = state.byNum[k];
+        if (b.classList.contains("vpick") && myc[k]) { vopen[k] = !vopen[k]; renderVotes(); var again = document.querySelector('#rvotes .vpick[data-rpick="' + k + '"]'); if (again) again.focus({ preventScroll: true }); }
+        if (rt) setRate(rt);
+      }
       else if (b.hasAttribute("data-vote")) { if (state.rateRt) setVote(state.rateRt, b.getAttribute("data-vote") === "up" ? 1 : -1); }
       else if (b.hasAttribute("data-vswitch")) {
         k = b.getAttribute("data-vswitch"); rt = state.byNum[k];
@@ -1374,13 +1697,13 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
 
   // ---- the first screen's comment feed: latest from any route, or from the picked route ----
   var feed = { cache: {}, sig: null, tok: 0 };
-  var bandMQ = window.matchMedia("(max-width: 600px)");
+  var bandMQ = window.matchMedia("(max-width: 700px)");
   function feedBand() { return bandMQ.matches; }
   function feedScope() { return state.sel ? state.sel.num : ""; }
   function fitFeed() {
     var f = $("feed");
     if (api.ok !== true) { f.hidden = true; return; }
-    f.hidden = false; f.classList.remove("off");
+    f.hidden = false; f.classList.remove("off"); dmSync();
     var lis = f.querySelectorAll(".fi"), max = feedBand() ? 3 : 4, i;
     for (i = 0; i < lis.length; i++) lis[i].hidden = i >= max;
     if (feedBand()) return;
@@ -1410,8 +1733,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
       });
     } else if (items) {
       none.hidden = false;
-      none.appendChild(document.createTextNode(sc ? "No comments on the " + sc + " yet. " : "No comments yet. "));
-      var link = document.createElement("a"); link.href = "#rate"; link.textContent = "Rate your route to leave the first."; none.appendChild(link);
+      none.textContent = sc ? "No comments on the " + sc + " yet. Be the first." : "No comments yet. Be the first.";
     }
     feedChanged();
   }
@@ -1438,6 +1760,43 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     else if (f.parentNode !== first) first.appendChild(f);
     feedChanged();
   }
+  // Comments drift across the map from right to left, one lane each, like a live-stream chat.
+  // Two lanes right under the header. Wide screens with motion allowed only; otherwise the plain list stays.
+  var dm = { lanes: [], next: 0, live: {}, timer: null };
+  function dmOn() { return !reduce && !feedBand() && api.ok === true && !!document.body.animate; }
+  function dmSync() {
+    var on = dmOn(), f = $("feed");
+    f.classList.toggle("dm-on", on);
+    if (!on) { $("dm").textContent = ""; dm.live = {}; dm.lanes = []; }
+    if (on && !dm.timer) { dm.timer = setInterval(dmTick, 900); setTimeout(dmTick, 400); }
+    if (!on && dm.timer) { clearInterval(dm.timer); dm.timer = null; }
+  }
+  function dmTick() {
+    if (!dmOn() || document.hidden) return;
+    var first = $("first"), box = first.getBoundingClientRect();
+    if (box.bottom < 80) return;                                  // the map is scrolled away
+    var items = (feed.cache[feedScope()] || []).filter(function (c) { return !dm.live[c.id]; });
+    if (!items.length) return;
+    var top = 58, laneH = 40, n = 2;                              // two lanes right under the header, clear of the map
+    var now = Date.now(), lane = -1, i;
+    for (i = 0; i < n; i++) { var k = (dm.next + i) % n; if (!(dm.lanes[k] > now)) { lane = k; break; } }
+    if (lane < 0) return;
+    dm.next = lane + 1;
+    var c = items[0], el = document.createElement("span"), b = document.createElement("b");
+    var num = String(c.route).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), hit = new RegExp("(^|[^A-Za-z0-9])(" + num + ")(?![A-Za-z0-9])", "i").exec(c.body);
+    b.textContent = c.route;
+    if (hit) {
+      var at = hit.index + hit[1].length;
+      b.className = "in"; b.textContent = c.body.substr(at, c.route.length);
+      el.appendChild(document.createTextNode(c.body.slice(0, at))); el.appendChild(b); el.appendChild(document.createTextNode(c.body.slice(at + c.route.length)));
+    } else { el.appendChild(b); el.appendChild(document.createTextNode(c.body)); }
+    el.style.top = (top + lane * laneH + 10) + "px";
+    $("dm").appendChild(el);
+    var W = box.width, w = el.offsetWidth, speed = 192 + lane * 24, dur = (W + w) / speed * 1000;
+    dm.live[c.id] = true; dm.lanes[lane] = now + (w + 160) / speed * 1000;   // the lane is free once this one has cleared the right edge
+    var a = el.animate([{ transform: "translateX(" + W + "px)" }, { transform: "translateX(" + (-w - 10) + "px)" }], { duration: dur, easing: "linear" });
+    a.onfinish = function () { el.remove(); delete dm.live[c.id]; };
+  }
   function wireFeed() {
     $("feed-list").addEventListener("click", function (e) {
       var b = e.target.closest("[data-feedroute]"); if (!b) return;
@@ -1453,17 +1812,38 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
   function startApi() {
     mountFeed();
     loadVotes().then(function () {
-      renderStage(); renderVotes();
+      renderStage(); renderVotes(); loadMine();
       if (api.ok) feedScopeChanged(); else feedChanged();
     });
   }
+  // Scroll-in motion. Each block plays when it comes into view and resets once it has fully left, so it plays again on the way back.
   var riseIO = null;
   function armRise() {
     if (riseIO) { riseIO.disconnect(); riseIO = null; }
-    var h = $("hall"); if (!h || h.classList.contains("up")) return;
-    if (!window.IntersectionObserver) { h.classList.add("up"); state.risen = true; return; }
-    riseIO = new IntersectionObserver(function (en) { if (en[0].isIntersecting) { h.classList.add("up"); state.risen = true; riseIO.disconnect(); riseIO = null; } }, { threshold: 0.35 });
-    riseIO.observe(h);
+    var h = $("hall"), items = [];
+    if (reduce || !window.IntersectionObserver) { if (h) h.classList.add("up"); return; }
+    if (h) items.push([h, h, "up", 0.35]);
+    Array.prototype.forEach.call(document.querySelectorAll("#analysis .hchart"), function (c) {
+      Array.prototype.forEach.call(c.querySelectorAll(".strip li"), function (li, i) { li.style.setProperty("--i", i); });
+      c.classList.add("rev"); items.push([c, c, "in", 0.4]);
+    });
+    var pv = $("ridersw"); if (pv) { pv.classList.add("rev"); items.push([pv.querySelector(".pv-h"), pv, "in", 0.6]); }
+    var how = $("how"), pipe = how && how.querySelector(".pipe");
+    if (pipe) { Array.prototype.forEach.call(pipe.children, function (li, i) { li.style.setProperty("--i", i); }); how.classList.add("rev"); items.push([pipe, how, "in", 0.2]); }
+    var meter = document.querySelector("#analysis .a-meter"); if (meter) { meter.classList.add("rev"); items.push([meter, meter, "in", 0.6]); }
+    var g = $("ghosts");
+    if (g && g.querySelector(".g-lead")) { g.classList.add("rev"); items.push([g.querySelector(".g-lead"), g, "in", 0.6]); }
+    // items: [what triggers it, what gets the class, the class, how much of the trigger must show].
+    // It plays when the trigger is in view and resets only when the whole block has left the screen, so nobody sees it vanish.
+    riseIO = new IntersectionObserver(function (en) {
+      en.forEach(function (x) {
+        for (var i = 0; i < items.length; i++) {
+          if (items[i][0] === x.target && x.intersectionRatio >= items[i][3]) items[i][1].classList.add(items[i][2]);
+          if (items[i][1] === x.target && !x.isIntersecting) items[i][1].classList.remove(items[i][2]);
+        }
+      });
+    }, { threshold: [0, 0.2, 0.35, 0.4, 0.6] });
+    items.forEach(function (it) { riseIO.observe(it[0]); if (it[1] !== it[0]) riseIO.observe(it[1]); });
   }
 
   // ---- search combobox ----
@@ -1658,10 +2038,11 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     var rush = pickRushHour();
     state.t = rush * 60;
     setPlaying(!reduce);
-    wire(); wireFeed();
+    wire(); wireFeed(); wireSwitches();
     renderAnalysis(null);
     resize(); readout(true);
     startApi();
+    openFromLink();
     requestAnimationFrame(frame);
   }).catch(function (err) {
     $("bignum").textContent = "?"; $("find").hidden = true;
