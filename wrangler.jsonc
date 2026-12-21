@@ -10,8 +10,7 @@
     {
       "binding": "DB",
       "database_name": "noseetranspo",
-      // Placeholder until the database is created in the Cloudflare account (worker/README.md).
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "b7ae404d-c360-4afb-929b-1631f890380e",
       "migrations_dir": "worker/migrations"
     }
   ],
