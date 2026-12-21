@@ -988,17 +988,18 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
       '<p class="g-caveat">Still being checked: this is ' + M.days_collected + ' days of data.</p></div></section>';
   }
   function pipeHtml(L, M) {
+    var missed = (100 - M.uptime_pct * 100).toFixed(1);
     var steps = [
-      ["Lambda", "1,440", "polls a day for each feed, one every minute. Lambda is a small function that runs on a timer, so there is no server to look after."],
-      ["S3", String(M.days_collected), "days of raw files kept so far. S3 is cloud file storage. Every poll is saved as it came in, so a parsing bug can be fixed and any day rebuilt."],
-      ["GitHub Actions and BigQuery", "1 a day", "batch run. It loads the day into BigQuery, a cloud database. Running a day again replaces it and never doubles it (idempotent)."],
-      ["Python", nf(L.arrivals), "arrivals timed from GPS. The feed has bus positions, not stops, so each position is placed on the route line and arrival times are worked out between pings."],
-      ["dbt", DBT_TESTS + " tests", "across 26 models. dbt is SQL with tests built in. It checks the numbers before they leave the database."]
+      ["1,440", "Once a minute, a small script asks OC Transpo where every bus is. That's 1,440 times a day. It runs on AWS Lambda, so there's no server to babysit."],
+      [String(M.days_collected), "Days saved so far. Every answer is kept exactly as it came in, in S3 (Amazon's file storage). Find a mistake later and any day can be redone."],
+      ["Once a day", "A scheduled job (GitHub Actions) loads yesterday into BigQuery, Google's database. Run it twice and you still get one copy, not two."],
+      [nf(L.arrivals), "Arrivals timed on the latest day. The feed says where a bus is, not when it reached a stop, so some Python works that out from the GPS dots."],
+      [DBT_TESTS + " tests", "All of them have to pass before a number shows up here. They're written in dbt, which is SQL with tests built in."]
     ];
     return '<section class="sec pipe-sec" id="how"><div class="sec-in"><h3>How this number gets made</h3>' +
-      '<p class="sub">From a bus position to the number on the map, in five steps.</p><ol class="pipe">' +
-      steps.map(function (t) { return '<li><span class="fact">' + esc(t[1]) + '</span><p><b>' + t[0] + '.</b> ' + t[2] + '</p></li>'; }).join("") + '</ol>' +
-      '<p class="pipe-end">There are 57 Python tests besides the dbt ones, and the collector was up ' + (M.uptime_pct * 100).toFixed(1) + '% of the time over ' + M.days_collected + ' days. <a href="https://github.com/jesthanpham/noseetranspo" target="_blank" rel="noopener">Read the code on GitHub</a></p></div></section>';
+      '<p class="sub">From a GPS dot to the number at the top, in five steps.</p><ol class="pipe">' +
+      steps.map(function (t) { return '<li><span class="fact">' + esc(t[0]) + '</span><p>' + esc(t[1]) + '</p></li>'; }).join("") + '</ol>' +
+      '<p class="pipe-end">Another 57 tests cover the Python. It isn\'t perfect: the every-minute check missed ' + missed + '% of its runs over ' + M.days_collected + ' days. <a href="https://github.com/jesthanpham/noseetranspo" target="_blank" rel="noopener">Read the code on GitHub</a></p></div></section>';
   }
 
   function renderAnalysis(rt) {
@@ -1018,7 +1019,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     if (!rt) {
       html = '<div class="a-band"><div class="a-inner">' +
         '<div class="a-actions"><button type="button" data-act="search">Find your route</button><button type="button" data-act="map">Back to the map</button></div>' +
-        '<div class="a-top"><div><h2 id="a-title" tabindex="-1">Ottawa, ' + esc(longDate(L.service_date)) + '</h2><p class="a-fact">' + pct(L.pct_on_time) + ' of ' + nf(L.arrivals) + ' arrivals were on time.</p><p class="a-rank">On time means no more than 1 minute early or 5 minutes late. Pick a route to see how it did.</p><p class="a-rank">Behind it: a pipeline that checks every bus once a minute and runs ' + DBT_TESTS + ' dbt tests on the numbers. <a href="#how">See how it\'s built</a></p></div></div>' +
+        '<div class="a-top"><div><h2 id="a-title" tabindex="-1">Ottawa, ' + esc(longDate(L.service_date)) + '</h2><p class="a-fact">' + pct(L.pct_on_time) + ' of ' + nf(L.arrivals) + ' arrivals were on time.</p><p class="a-rank">On time means no more than 1 minute early or 5 minutes late. Pick a route to see how it did.</p><p class="a-rank">Where the numbers come from: every bus gets checked once a minute, and ' + DBT_TESTS + ' tests run before anything is posted. <a href="#how">See how it\'s built</a></p></div></div>' +
         '</div></div><div class="a-body">' + cityHours() + '</div>' + tail +
         '<div class="a-body">' + worstHtml + '</div>' + rateHtml() + pipe;
       el.innerHTML = html; armRise(); wireRate(); return;
@@ -1042,7 +1043,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     var hl;
     if (ok.length > 1) hl = '<p><b>Worst hour:</b> ' + h12(worst) + ', ' + fmt1(hrs[worst].avg_min_late) + ' min late on average (' + nf(hrs[worst].arrivals) + ' arrivals).</p><p><b>Best hour:</b> ' + h12(best) + ', ' + fmt1(hrs[best].avg_min_late) + ' min late (' + nf(hrs[best].arrivals) + ' arrivals).</p>';
     else hl = '<p>Not enough arrivals in any one hour to name a best or worst.</p>';
-    var rankTxt = rt.rank ? 'Number ' + rt.rank + ' on the lateness list, out of ' + state.ranked.length + ' routes with at least ' + MIN_RANK_ARR + ' arrivals. Number 1 is the most late.' : 'Not ranked: fewer than ' + MIN_RANK_ARR + ' arrivals so far.';
+    var rankTxt = rt.rank ? 'Number ' + rt.rank + ' on the lateness list, out of ' + state.ranked.length + ' routes with at least ' + MIN_RANK_ARR + ' arrivals.' : 'Not ranked: fewer than ' + MIN_RANK_ARR + ' arrivals so far.';
     var nDays = rt.dayRows.length, anyPartial = rt.dayRows.some(function (d) { return !d.complete; });
     var rows = rt.dayRows.map(function (d) {
       return '<tr><td>' + esc(dayName(d.service_date)) + (d.complete ? "" : '<span class="part">partial day</span>') + '</td><td>' + nf(d.arrivals) + '</td><td>' + fmt1(d.avg_min_late) + ' min</td><td>' + pct(d.pct_on_time) + '</td></tr>';
@@ -1185,7 +1186,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
       '<p class="r-tot" id="rtot"></p><p class="r-msg" id="rvmsg" role="alert"></p>' +
       '<p class="r-verdict" id="rverdict" role="status"></p>' +
       '<dl class="r-facts"><div><dt>Average late</dt><dd>' + fmt1(rt.late) + ' min</dd></div><div><dt>On time</dt><dd>' + pct(rt.ot) + '<small>of ' + nf(rt.arr) + ' arrivals</small></dd></div>' +
-      '<div><dt>Rank by lateness</dt><dd>' + (rt.rank ? rt.rank + '<small>of ' + state.ranked.length + ' routes with ' + MIN_RANK_ARR + '+ arrivals. 1 is the most late.</small>' : 'None<small>Fewer than ' + MIN_RANK_ARR + ' arrivals.</small>') + '</dd></div></dl>' +
+      '<div><dt>Rank by lateness</dt><dd>' + (rt.rank ? rt.rank + '<small>of ' + state.ranked.length + ' routes with ' + MIN_RANK_ARR + '+ arrivals</small>' : 'None<small>Fewer than ' + MIN_RANK_ARR + ' arrivals.</small>') + '</dd></div></dl>' +
       '<div class="r-talk"><h4 id="rch" tabindex="-1">Comments on route ' + esc(rt.num) + '</h4>' +
       '<form class="r-form" id="rform" novalidate><label for="rbody">Say something about route ' + esc(rt.num) + '</label>' +
       '<textarea id="rbody" rows="3" autocomplete="off" aria-describedby="rcount rrule"></textarea>' +
