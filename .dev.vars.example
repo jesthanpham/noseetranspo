@@ -1,0 +1,4 @@
+# Copy to .dev.vars for `wrangler dev`. Real values are set as secrets in Cloudflare, never here.
+ADMIN_TOKEN=change-me
+HASH_SALT=change-me-too
+LOCAL_DEV=1

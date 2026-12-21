@@ -1,0 +1,58 @@
+# Votes and comments API
+
+A plain Cloudflare Worker (`src/index.js`) plus a D1 (SQLite) database. It answers `/api/*` on the site; everything else is served straight from `site/`. Config is the repo's root `wrangler.jsonc`.
+
+Run it locally (from the repo root):
+
+    cp .dev.vars.example .dev.vars                         # once; local secrets, git-ignored
+    npx --yes wrangler@4 d1 migrations apply DB --local    # creates or updates the local tables
+    npx --yes wrangler@4 dev --local --port 8788
+    (cd worker && node --test)                             # unit tests: guards, filters, and the API on an in-memory database
+
+Then open http://localhost:8788/. The page needs `site/data/*.json`, which the daily export writes (`python -m transit.export --out site`).
+
+Endpoints (JSON, same origin only, bodies up to 2 KB):
+
+- `GET /api/votes[?voter=ID]` totals per route, plus `mine` when a voter is given
+- `PUT /api/votes/:route` with `{voter, vote}`; vote is 1, -1 or 0 (remove)
+- `GET /api/comments?route=&limit=&before=` newest first, `{comments, more, now}`
+- `POST /api/comments` with `{route, body, voter}`
+- `POST /api/comments/:id/report` no body; answers `{id, reported, hidden}`
+- `DELETE /api/comments/:id` with `Authorization: Bearer <ADMIN_TOKEN>` hides a comment
+
+Errors look like `{"error": {"code", "message"}}`, with a message the page can show.
+
+Guards (`src/guards.js`, `src/links.js`, `src/profanity-check.js`, `src/confusables.js`, word list in `src/profanity.js`):
+
+- Writes (POST, PUT, DELETE) need `Sec-Fetch-Site: same-origin`, or an `Origin` equal to the site's own. Browsers send this by themselves; curl has to add an `Origin` header naming the site.
+- Route must be in `data/routes.json`. Voter ID must be 16 to 64 letters, digits, `_` or `-`.
+- Comments are cleaned (NFKC, no control or zero-width characters, spaces collapsed), then 2 to 200 characters.
+- No links or contact details. The check runs on a folded copy: look-alike letters and dots, `%2E`, `(dot)`, spaced dots, any `@`, punycode, any two-letter ending written tight (`evil.me`), mail providers, social-handle phrasing ("my insta is", "dm me"), and phone numbers in digits or spelled out in English or French. Cost: a missing space after a full stop ("late.It was") is refused.
+- No profanity or slurs (English and French, whole words). Look-alike letters (Cyrillic, Greek, Armenian, enclosed and flag letters), character swaps, `v` for `u`, spaced-out letters and one split-off letter are folded first.
+- Comments: 3 per 10 minutes and 20 per day per person, 200 per hour for the whole site. Same text on the same route within a day is refused. The count and the insert are one SQL statement, so parallel requests cannot slip past.
+- Votes: 60 changes per hour per person, 100 per hour per route, and at most 5 new voter IDs per connection per day. The checks and the write run as one D1 batch.
+- Reports: one per person per comment, 10 per hour. Three different people hide a comment (`hidden = 2`; an admin delete is `hidden = 1`).
+- "Person" is an HMAC-SHA256 of the IP keyed by `HASH_SALT`, cut to 24 hex characters. IPv6 is grouped by /64. The voter ID is stored the same way. No IP or raw voter ID is stored, and hashes are never returned.
+- With no `CF-Connecting-IP` header the API answers 503, unless `LOCAL_DEV=1` is set and the host is localhost.
+
+No filter catches everything. Known to get through: a domain with a long uncommon ending (`evil.community`), a handle with no trigger phrase, phone digits broken up by words, swear words split into several pieces or misspelled in a new way, and scripts not in the look-alike table. Reports and the admin delete are the backstop.
+
+Delete a comment:
+
+    curl -X DELETE -H "Origin: https://noseetranspo.benzpham.com" -H "Authorization: Bearer $ADMIN_TOKEN" https://noseetranspo.benzpham.com/api/comments/12
+
+On the page, open `/#admin` to get a Delete link on each comment. The token is asked for once and kept in memory only, so a reload forgets it.
+
+One-time setup in Cloudflare (needs the account owner):
+
+    npx wrangler@4 d1 create noseetranspo                  # put the printed database_id in wrangler.jsonc
+    npx wrangler@4 d1 migrations apply DB --remote
+    npx wrangler@4 secret put ADMIN_TOKEN                  # a long random string
+    npx wrangler@4 secret put HASH_SALT                    # another one; changing it later resets every rate limit
+
+Do not set `LOCAL_DEV` in Cloudflare. The API token the daily workflow deploys with must be allowed to use D1.
+
+Not done yet:
+
+- A scheduled (cron) cleanup: delete `votes`, `voters` and `reports` rows older than 90 days. `rate_events` already prunes itself after two days on every vote.
+- A way for the admin to list and restore comments hidden by reports (`hidden = 2`); today three people can hide any comment and nothing brings it back.
