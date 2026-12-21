@@ -28,7 +28,8 @@ flowchart LR
 - Snapshot (`src/transit/snapshot.py`): downloads the static schedule daily and keeps a new version whenever it changes, so each day is compared with the schedule in effect that day.
 - Daily batch (`src/transit/daily.py`, `arrivals.py`, `bq.py`): parses one service day of raw files, works out when each trip reached each stop from its GPS positions along the route shape, and loads date partitions into BigQuery. It also loads recent days an earlier run missed.
 - Models (`dbt/`): lateness per stop arrival (incremental), ghost buses, collector completeness, the marts the site reads, and BigQuery cost tracking.
-- Site (`site/`, `src/transit/export.py`): plain HTML and JavaScript reading exported JSON. It shows "No data yet" until there is data.
+- Site (`site/`, `src/transit/export.py`): one plain HTML page reading exported JSON, with a map drawn from OC Transpo's route shapes (`site/assets/shapes.json`). Bus positions on the map are illustrative; the lateness numbers are real.
+- Votes and comments (`worker/`): a small Cloudflare Worker and a D1 (SQLite) database behind `/api/*`. Anonymous, rate limited, filtered, with reporting. See `worker/README.md`.
 - Infrastructure (`infra/aws`, `infra/gcp`): Terraform for every cloud resource, alarms and budgets included.
 - CI/CD (`.github/workflows`): every PR gets lint, tests, dbt SQL tests on DuckDB, dbt parse, Terraform validate and a Docker build. On `main`, Lambda deploys run only after lint and tests pass, and the daily pipeline runs.
 
@@ -67,10 +68,12 @@ cd dbt && BQ_PROJECT=any uvx --from 'dbt-core>=1.10' --with 'dbt-bigquery>=1.10'
 To look at the site:
 
 ```bash
-python3 -m http.server 8765 --directory site
+cp .dev.vars.example .dev.vars
+npx --yes wrangler@4 d1 migrations apply DB --local
+npx --yes wrangler@4 dev --local --port 8788
 ```
 
-To preview it with sample numbers, copy `tests/fixtures/site-sample/data` to `site/data` first. `site/data` is git-ignored and is never published with sample numbers.
+That serves the page and the votes and comments API from a local database. To preview it with sample numbers, copy `tests/fixtures/site-sample/data` to `site/data` first. `site/data` is git-ignored and is never published with sample numbers.
 
 ## Setting it up
 

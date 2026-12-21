@@ -28,6 +28,17 @@ jobs:
           uv run --with duckdb==2.0.1 --with sqlglot==30.41.0 --with jinja2==3.1.6 --with pyyaml==6.0.4
           pytest -q tests/dbt
 
+  # The votes and comments Worker: filters, limits and the API, run on an in-memory SQLite database.
+  worker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: node --test
+        working-directory: worker
+
   dbt:
     runs-on: ubuntu-latest
     steps:
