@@ -6,16 +6,23 @@ export { hasLinkOrContact, hasProfanity, foldForProfanity };
 export const MIN_BODY = 2;
 export const MAX_BODY = 200;
 export const MAX_REQUEST_BYTES = 2048;
+// Who is "one person": a browser (its random vote id). Votes, comments and likes are not limited by internet
+// connection at all, because a residence or campus can put hundreds of riders behind one address.
+// Only reports still count by connection, so one person with several browsers cannot hide a comment alone.
+// Comments per browser per day. No shorter cooldown: the per-route cap and the daily cap do the work.
 export const COMMENT_LIMITS = [
-  { windowSec: 10 * 60, max: 3 },
   { windowSec: 24 * 60 * 60, max: 20 },
 ];
+// Comments one browser can have up on one route at a time. Deleting one frees a slot.
+export const ROUTE_COMMENTS_MAX = 5;
 export const VOTE_LIMIT = { windowSec: 60 * 60, max: 60 };
 export const DUPLICATE_WINDOW_SEC = 24 * 60 * 60;
-export const NEW_VOTERS_PER_DAY = 5;
 export const ROUTE_VOTE_LIMIT = { windowSec: 60 * 60, max: 100 };
 export const GLOBAL_COMMENTS_PER_HOUR = 200;
 export const REPORT_LIMIT = { windowSec: 60 * 60, max: 10 };
+// Like or unlike changes on comments, per browser.
+export const LIKE_LIMIT = { windowSec: 60 * 60, max: 60 };
+export const TOP_COMMENTS_MAX = 10;
 export const REPORTS_TO_HIDE = 3;
 
 export const MESSAGES = {
@@ -24,11 +31,12 @@ export const MESSAGES = {
   tooShort: "Write at least 2 characters.",
   tooLong: "Keep it to 200 characters or fewer.",
   duplicate: "You already said that on this route.",
-  slowDown: "Slow down a little. Try again in a few minutes.",
+  slowDown: "That's your 20 comments for today. Try again tomorrow.",
+  routeLimit: "You have 5 comments on this route. Delete one to post another.",
   slowDownVotes: "That is a lot of vote changes. Try again later.",
-  newVoters: "Too many new votes from your network today. Try again tomorrow.",
   routeBusy: "This route is getting a lot of votes right now. Try again later.",
   busy: "Lots of comments right now. Try again in a bit.",
+  slowDownLikes: "That is a lot of likes. Try again in a bit.",
   slowDownReports: "That is a lot of reports. Try again later.",
 };
 
