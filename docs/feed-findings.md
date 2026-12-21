@@ -36,3 +36,11 @@ Checked with a real key, around 1 a.m. Eastern (76 vehicles in service).
   than the old stop-based ones, so look at `schedule_match_rate` for the first days and adjust if needed.
 - Not yet checked on real vehicle pings: how far the GPS sits from the shape, and how often a trip has
   gaps over 180 s.
+
+## Found on 2026-12-20: the vehicle feed has no trains
+- Across the first three days (Dec 17 to 19), 2,325 O-Train trips were scheduled and none had a single
+  vehicle position, while over 98% of bus trips did. The vehicle feed carries buses only.
+- Ghost counts included those trains: 629 of the 680 ghosts on Dec 19 were O-Train trips, which put the
+  published share at 12.7%. Buses alone were 51 of 4,715 (1.1%).
+- `ghost_trips_daily` now counts bus trips only (`route_type` other than 0). The O-Train marts are left
+  in place and stay empty until the feed carries trains.
