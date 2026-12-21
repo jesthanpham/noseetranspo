@@ -990,14 +990,14 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
   function pipeHtml(L, M) {
     var missed = (100 - M.uptime_pct * 100).toFixed(1);
     var steps = [
-      ["1,440", "Once a minute, a small script asks OC Transpo where every bus is. That's 1,440 times a day. It runs on AWS Lambda, so there's no server to babysit."],
-      [String(M.days_collected), "Days saved so far. Every answer is kept exactly as it came in, in S3 (Amazon's file storage). Find a mistake later and any day can be redone."],
-      ["Once a day", "A scheduled job (GitHub Actions) loads yesterday into BigQuery, Google's database. Run it twice and you still get one copy, not two."],
-      [nf(L.arrivals), "Arrivals timed on the latest day. The feed says where a bus is, not when it reached a stop, so some Python works that out from the GPS dots."],
-      [DBT_TESTS + " tests", "All of them have to pass before a number shows up here. They're written in dbt, which is SQL with tests built in."]
+      ["Every minute", "A small script asks OC Transpo where every bus is. That's 1,440 times a day. It runs on AWS Lambda, so there's no server to babysit."],
+      ["Right away", "Each answer is saved exactly as it came in, in S3 (Amazon's file storage). " + M.days_collected + " days so far. Find a mistake later and any day can be redone."],
+      ["Next morning", "A scheduled job (GitHub Actions) picks up yesterday's files. The feed says where a bus is, not when it reached a stop, so some Python works out the arrivals from the GPS dots. " + nf(L.arrivals) + " of them on the latest day."],
+      ["Then", "The arrivals go into BigQuery, Google's database, and SQL turns them into the averages you see here. Load the same day twice and you still get one copy, not two."],
+      ["Last", DBT_TESTS + " tests have to pass, and only then does the page update. They're written in dbt, which is SQL with tests built in."]
     ];
     return '<section class="sec pipe-sec" id="how"><div class="sec-in"><h3>How this number gets made</h3>' +
-      '<p class="sub">From a GPS dot to the number at the top, in five steps.</p><ol class="pipe">' +
+      '<p class="sub">From a GPS dot to the number at the top, in the order it happens.</p><ol class="pipe">' +
       steps.map(function (t) { return '<li><span class="fact">' + esc(t[0]) + '</span><p>' + esc(t[1]) + '</p></li>'; }).join("") + '</ol>' +
       '<p class="pipe-end">Another 57 tests cover the Python. It isn\'t perfect: the every-minute check missed ' + missed + '% of its runs over ' + M.days_collected + ' days. <a href="https://github.com/jesthanpham/noseetranspo" target="_blank" rel="noopener">Read the code on GitHub</a></p></div></section>';
   }
