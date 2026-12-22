@@ -455,6 +455,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
 .g-lead { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1.75rem; }
 .g-big { font-weight: 800; font-stretch: 62%; font-size: clamp(4.5rem, 14vw, 9rem); line-height: .85; color: var(--hot); font-variant-numeric: tabular-nums; }
 .g-lead p { font-size: clamp(1.25rem, 2.2vw, 1.625rem); line-height: 1.25; max-width: 30ch; font-weight: 600; }
+.g-none { font-size: clamp(1.25rem, 2.2vw, 1.625rem); line-height: 1.25; max-width: 30ch; font-weight: 600; }
 .gstrip { display: flex; gap: 3px; height: 3.5rem; margin-top: 2.25rem; }
 .gstrip span { display: block; min-width: 6px; }
 .gstrip .s-ok { background: #d4d4d4; } .gstrip .s-ghost { background: var(--hot); } .gstrip .s-can { background: var(--amber); }
@@ -1182,6 +1183,12 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
   }
   function ghostHtml(L, M) {
     var tot = L.scheduled_trips, g = L.ghost_trips, c = L.canceled_trips, ok = tot - g - c;
+    // No count on a day the pipeline flags: a gap in collecting would look like buses that never showed up.
+    if (L.trip_counts_reliable !== true || g == null || c == null || !tot) {
+      return '<section class="sec ghost" id="ghosts"><div class="sec-in"><h3>Buses that never showed up</h3>' +
+        '<p class="g-none">Not enough data to count them on ' + esc(longDate(L.service_date)) + '.</p>' +
+        '<p class="g-def">This count is only published for a day when our collector ran nearly all day and the buses it saw matched the schedule. On any other day, a bus we failed to record would look like a bus that never showed up.</p></div></section>';
+    }
     var w = function (n) { return (n / tot * 100).toFixed(2) + "%"; };
     return '<section class="sec ghost" id="ghosts"><div class="sec-in"><h3>Buses that never showed up</h3>' +
       '<div class="g-lead"><span class="g-big">' + nf(g) + '</span><p>of ' + nf(tot) + ' scheduled bus trips never showed up on ' + esc(longDate(L.service_date)) + '.</p></div>' +
