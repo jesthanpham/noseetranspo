@@ -4,7 +4,7 @@ Written 2026-12-03 and revised to match the code. This covers what the project i
 
 ## What it is
 
-A public site that shows how late OC Transpo buses and the O-Train lines actually run, using OC Transpo's own live vehicle data. The jokes are in the headlines and the numbers are measured. Each metric's definition is on the site's "How we measure" page.
+A public site that shows how late OC Transpo buses actually run, using OC Transpo's own live vehicle data. The O-Train was in the original plan, but the live feed has had no train positions. The jokes are in the headlines and the numbers are measured. Each metric's definition is on the site's "How we measure" page.
 
 It also needs to cost cents a month, so the data design is driven by free-tier limits.
 
@@ -13,7 +13,7 @@ It also needs to cost cents a month, so the data design is driven by free-tier l
 In scope:
 
 - Collect OC Transpo's live vehicle data every minute, continuously.
-- Turn it into on-time statistics by route, by hour and for the O-Train lines.
+- Turn it into on-time statistics by route and by hour (and for the O-Train lines, if the feed ever includes them).
 - Publish them on a static site that updates daily.
 
 Out of scope: live "where is my bus" tracking (transit apps do that), a mobile app, accounts or notifications, Kafka or any streaming engine, Airflow (a daily GitHub Actions schedule is enough for one job a day), and delay prediction.
