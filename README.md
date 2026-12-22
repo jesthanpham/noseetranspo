@@ -88,8 +88,8 @@ It runs on the same GitHub scheduler as the pipeline, so it can't notice that sc
 
 ## Cost
 
-It is designed to cost cents a month. Lambda stays inside its always-free allowance: one collector invocation a minute polls every feed, about 43,200 invocations a month plus one snapshot a day, against 1 million free requests. Even if every run lasted the full 30-second timeout at 256 MB, that is about 324,000 GB-seconds against 400,000 free. S3 holds a few GB, and BigQuery stays inside its free 10 GB of storage and 1 TB of queries per month. Budgets on both clouds email at the first sign of spend, and dbt's `pipeline_cost` model tracks BigQuery bytes billed per day.
+It is designed to cost cents a month. Lambda stays inside its always-free allowance: one collector invocation a minute polls every feed, about 43,200 invocations a month plus one snapshot a day, against 1 million free requests. Even if every run lasted the full 30-second timeout at 256 MB, that is about 324,000 GB-seconds against 400,000 free. S3 is expected to hold a few GB, and BigQuery stays inside its free 10 GB of storage and 1 TB of queries per month. Budgets on both clouds email at the first sign of spend, and dbt's `pipeline_cost` model tracks BigQuery bytes billed per day.
 
 The monthly bill, collector uptime and reliability results will be added here once enough days have been collected to measure them. `dbt build` runs 36 data tests on every load.
 
-Outages and fixes are logged in [docs/incidents.md](docs/incidents.md). Notes on what the real OC Transpo feeds contain are in [docs/feed-findings.md](docs/feed-findings.md).
+Outages and fixes will be logged in [docs/incidents.md](docs/incidents.md). Notes on what the real OC Transpo feeds contain are in [docs/feed-findings.md](docs/feed-findings.md).
