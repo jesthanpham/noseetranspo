@@ -14,8 +14,8 @@ models:
         description: Share of trips seen that day whose trip_id is in the schedule. Null if no trips were seen.
       - name: trip_counts_reliable
         description: >
-          True when the day is complete and both match rates are at least 80%. Otherwise ghost_pct and
-          canceled_pct are null.
+          True when the day is complete and both match rates are at least 80%. Otherwise ghost_trips,
+          canceled_trips, ghost_pct and canceled_pct are null, and the site shows no count for the day.
         data_tests: [not_null]
   - name: route_daily
     columns:

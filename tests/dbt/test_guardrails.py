@@ -38,11 +38,14 @@ def test_trips_missing_from_the_schedule_withhold_ghost_share():
     wh.collect(DAY)
     run_trips(wh, DAY, *known(1), *unknown(9))
     (day,) = wh.rows("network_daily")
-    assert (day["scheduled_trips"], day["ghost_trips"], day["complete"]) == (10, 9, True)
+    assert (day["scheduled_trips"], day["complete"]) == (10, True)
+    (raw,) = wh.rows("ghost_trips_daily")
+    assert raw["ghost_trips"] == 9  # the raw count is still there, just not published
     assert day["schedule_match_rate"] == 1.0
     assert day["trip_match_rate"] == pytest.approx(0.1)
     assert day["trip_counts_reliable"] is False
     assert day["ghost_pct"] is None and day["canceled_pct"] is None
+    assert day["ghost_trips"] is None and day["canceled_trips"] is None
     assert wh.failures("assert_schedule_match_rate")  # and the warning says why
 
 
@@ -55,6 +58,8 @@ def test_eighty_percent_of_trips_seen_must_be_scheduled(matched, reliable):
     assert day["trip_match_rate"] == pytest.approx(matched / 10)
     assert day["trip_counts_reliable"] is reliable
     assert day["ghost_pct"] == (pytest.approx(0.2) if reliable else None)
+    assert day["ghost_trips"] == (2 if reliable else None)
+    assert day["canceled_trips"] == (0 if reliable else None)
 
 
 def test_zero_trips_seen_is_not_reliable():
@@ -76,6 +81,8 @@ def test_incomplete_day_withholds_ghost_share():
     assert (day["schedule_match_rate"], day["trip_match_rate"]) == (1.0, 1.0)
     assert day["trip_counts_reliable"] is False
     assert day["ghost_pct"] is None
+    # The home page works the share out from the count, so the count has to go too.
+    assert day["ghost_trips"] is None and day["canceled_trips"] is None
 
 
 def test_low_arrival_match_rate_withholds_ghost_share():
