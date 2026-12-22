@@ -31,7 +31,7 @@ flowchart LR
 - Site (`site/`, `src/transit/export.py`): one plain HTML page reading exported JSON, with a map drawn from OC Transpo's route shapes (`site/assets/shapes.json`). Bus positions on the map are illustrative; the lateness numbers are real.
 - Link preview (`site/og.html`, `scripts/make_og.py`): the picture shown when the site is shared. The picture is kept in git; rerun the script after changing the card.
 - Votes and comments (`worker/`): a small Cloudflare Worker and a D1 (SQLite) database behind `/api/*`. Anonymous, rate limited, filtered, with reporting. See `worker/README.md`.
-- Infrastructure (`infra/aws`, `infra/gcp`): Terraform for every cloud resource, alarms and budgets included.
+- Infrastructure (`infra/aws`, `infra/gcp`): Terraform for the AWS and Google Cloud resources, alarms and budgets included. The Cloudflare Worker and its database are set up with Wrangler, Cloudflare's own tool.
 - CI/CD (`.github/workflows`): every PR gets lint, tests, dbt SQL tests on DuckDB, dbt parse, Terraform validate and a Docker build. On `main`, Lambda deploys run only after lint and tests pass, and the daily pipeline runs.
 
 The reasons behind these choices are in [docs/design.md](docs/design.md).
@@ -82,7 +82,7 @@ See [docs/setup.md](docs/setup.md). The order matters: the collector goes live f
 
 ## Is the site still updating?
 
-The `Site freshness check` workflow runs daily at 14:43 UTC (09:43 or 10:43 Toronto), about three and a half hours after the pipeline starts. It runs `scripts/check_site_fresh.py`, which reads the live `/data/summary.json` and fails if `latest.service_date` is more than one day before today's date in Toronto, or if the file is missing, unreachable or malformed. A healthy site is one day behind (the pipeline publishes yesterday), so two days means the morning's run did not publish. A failed scheduled workflow emails the repository owner. It uses no secrets and read-only permissions, and can also be run by hand from the Actions tab.
+The `Site freshness check` workflow is scheduled daily for 14:43 UTC (09:43 or 10:43 Toronto), about three and a half hours after the pipeline's scheduled start. GitHub can start scheduled runs hours late. It runs `scripts/check_site_fresh.py`, which reads the live `/data/summary.json` and fails if `latest.service_date` is more than one day before today's date in Toronto, or if the file is missing, unreachable or malformed. A healthy site is one day behind (the pipeline publishes yesterday), so two days means the morning's run did not publish. A failed scheduled workflow emails the repository owner. It uses no secrets and read-only permissions, and can also be run by hand from the Actions tab.
 
 It runs on the same GitHub scheduler as the pipeline, so it can't notice that scheduler being down altogether: then neither runs and no email is sent. It does catch a pipeline that fails silently, a dropped pipeline run, and a site that stops publishing.
 

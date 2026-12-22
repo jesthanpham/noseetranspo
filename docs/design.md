@@ -28,7 +28,7 @@ Out of scope: live "where is my bus" tracking (transit apps do that), a mobile a
 
 ## Architecture
 
-Collection on AWS Lambda into S3, modelling in BigQuery with dbt, and a static site on Cloudflare Workers. The alternatives were the same flow entirely on Google Cloud (simpler, but no AWS) and one rented server running Postgres and Airflow (monthly cost and upkeep, and no cloud warehouse). Terraform manages every cloud resource and the Lambdas ship as Docker images.
+Collection on AWS Lambda into S3, modelling in BigQuery with dbt, and a static site on Cloudflare Workers. The alternatives were the same flow entirely on Google Cloud (simpler, but no AWS) and one rented server running Postgres and Airflow (monthly cost and upkeep, and no cloud warehouse). Terraform manages the AWS and Google Cloud resources, Wrangler sets up Cloudflare, and the Lambdas ship as Docker images.
 
 The diagram in the README shows the flow. In short:
 
