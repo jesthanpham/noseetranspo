@@ -67,8 +67,12 @@ joined as (
     left join trip_match as t using (service_date)
 )
 
+-- The counts are withheld with the shares: anything holding a count can work out the share itself.
+-- The raw counts for every day stay in ghost_trips_daily.
 select
-    * except (ghost_pct, canceled_pct),
+    * except (ghost_trips, ghost_pct, canceled_trips, canceled_pct),
+    if(trip_counts_reliable, ghost_trips, null) as ghost_trips,
+    if(trip_counts_reliable, canceled_trips, null) as canceled_trips,
     if(trip_counts_reliable, ghost_pct, null) as ghost_pct,
     if(trip_counts_reliable, canceled_pct, null) as canceled_pct
 from joined
