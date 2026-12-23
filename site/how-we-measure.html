@@ -24,8 +24,9 @@
 
     <h2>On time</h2>
     <p>An arrival is <strong>on time</strong> if it's between 1 minute early and 5 minutes late.
-      We only count <em>timepoint</em> stops, the stops the schedule gives exact times for, and not a trip's first stop,
-      where vehicles wait before leaving.</p>
+      We only count <em>timepoint</em> stops, the stops the schedule gives exact times for, and not a trip's first or last stop.
+      Vehicles wait at the first one before leaving. Buses often drop out of the feed just before the last one,
+      especially late ones, so counting it would make buses look earlier than they are.</p>
 
     <h2>Average minutes late</h2>
     <p>The average lateness across all timepoint arrivals. Early arrivals count as 0 minutes late,
@@ -37,7 +38,7 @@
       is worked out from the last position before the stop and the first position at or after it, assuming steady
       speed in between. If those two positions are more than 3 minutes apart, or one is missing, that stop
       gets no arrival. Accuracy depends on how often the feed updates: a vehicle that stopped between two
-      positions can be off by up to about half a minute, and stops passed during a long gap are left out, not guessed.
+      positions can be off by up to about a minute, and stops passed during a long gap are left out, not guessed.
       Positions more than 100 m from the route are ignored, and so are small backward jumps. If a position lands well behind the one before it but fits the one before that, the earlier one was a one-off GPS jump ahead and is thrown away.
       If two vehicles report the same trip, we follow each one separately and count the earliest arrival at each stop.</p>
 
