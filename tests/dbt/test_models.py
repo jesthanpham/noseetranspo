@@ -1,6 +1,6 @@
 """What the models say about small, hand-written days."""
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
 
@@ -220,6 +220,16 @@ def test_collection_gaps(gap, missed, rush_hour_gap, complete, kind):
     (day,) = wh.rows("int_day_completeness")
     assert (day["missed_minutes"], day["rush_hour_gap"], day["complete"]) == (missed, rush_hour_gap, complete)
     assert (day["polls"], day["expected_polls"]) == (1440 - missed, 1440)
+
+
+@pytest.mark.parametrize("clock, days", [("00:05", 1), ("05:59", 1), ("06:00", 2), ("23:59", 2)])
+def test_yesterday_is_not_counted_until_it_can_be_loaded(clock, days):
+    # Yesterday is loaded after 6 a.m., when its late-night trips are over. A run before that must
+    # not count it as a day of missed polls. From 6 a.m. on, a day with no polls is a real outage.
+    wh = one_day(TUESDAY, t1=TIMES)
+    wh.collect(TUESDAY)
+    wh.today, wh.clock = TUESDAY + timedelta(days=2), time.fromisoformat(clock)
+    assert [r["polls"] for r in wh.rows("collector_health")] == [1440, 0][:days]
 
 
 DST_DAYS = [
