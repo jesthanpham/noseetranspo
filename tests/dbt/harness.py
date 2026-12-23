@@ -31,6 +31,7 @@ def _need(package: str):
 
 duckdb, jinja2, sqlglot, yaml = (_need(p) for p in ("duckdb", "jinja2", "sqlglot", "yaml"))
 exp = sqlglot.exp
+NINE_AM = time(9)  # after the daily job, which loads yesterday once 6 a.m. has passed
 
 DBT = Path(__file__).parents[2] / "dbt"
 MODELS = {p.stem: p for p in sorted(DBT.glob("models/**/*.sql"))}
@@ -56,12 +57,14 @@ STATIC_COLUMNS = {
 RAW_SCHEMAS = SCHEMAS | {name: pa.schema(list(cols.items())) for name, cols in STATIC_COLUMNS.items()}
 
 
-def translate(sql: str, today: date) -> str:
+def translate(sql: str, today: date, clock: time = NINE_AM) -> str:
     """BigQuery SQL to DuckDB. Anything sqlglot reports as unsupported raises, with one exception below."""
 
     def rewrite(node):
         if isinstance(node, exp.CurrentDate):  # a fixed clock, so fixtures don't age
             return exp.cast(exp.Literal.string(today.isoformat()), "date")
+        if isinstance(node, exp.CurrentDatetime):
+            return exp.cast(exp.Literal.string(datetime.combine(today, clock).isoformat(" ")), "timestamp")
         # DuckDB has no LIMIT inside ARRAY_AGG. For array_agg(x order by y limit 1)[offset(0)] the limit
         # only saves memory: element 0 of the full ordered array is the same value. Drop it for exactly
         # that shape; any other limit still raises.
@@ -88,6 +91,7 @@ class Warehouse:
 
     def __init__(self, today: date):
         self.today = today
+        self.clock = NINE_AM  # Ottawa time of the dbt run
         self.raw = {name: [] for name in RAW_SCHEMAS}
         self._con = None
 
@@ -174,7 +178,7 @@ class Warehouse:
 
     def failures(self, data_test: str) -> list[dict]:
         """The rows a test in dbt/tests returns. dbt fails (or warns) when there are any."""
-        return self._query(translate(self.render(DATA_TESTS[data_test]), self.today))
+        return self._query(translate(self.render(DATA_TESTS[data_test]), self.today, self.clock))
 
     def render(self, path: Path) -> str:
         """The BigQuery SQL of a model or test. Builds every model it refers to."""
@@ -200,7 +204,7 @@ class Warehouse:
         if not self._query(
             f"from information_schema.tables where table_schema = 'analytics' and table_name = '{model}'"
         ):
-            sql = translate(self.render(MODELS[model]), self.today)
+            sql = translate(self.render(MODELS[model]), self.today, self.clock)
             self.con.execute(f"create table {name} as {sql}")
         return name
 
