@@ -145,6 +145,17 @@ def test_lateness_and_on_time_window():
     assert day["pct_on_time"] == 0.5
 
 
+def test_last_stop_is_timed_but_not_scored():
+    # The feed often drops a bus just before its last stop, mostly late ones, so the last stops
+    # that do get a time lean early. Leaving them out must not look like a schedule mismatch either.
+    wh = one_day(TUESDAY, t1=TIMES)
+    wh.collect(TUESDAY)
+    wh.see(TUESDAY, "t1", {2: ottawa(TUESDAY, "08:12"), 3: ottawa(TUESDAY, "08:15")})
+    assert [r["stop_sequence"] for r in wh.rows("int_stop_lateness")] == [2]
+    (day,) = wh.rows("network_daily")
+    assert (day["arrivals"], day["schedule_match_rate"]) == (1, 1.0)
+
+
 def test_calendar_exceptions():
     # Christmas Day 2026 is a Friday that runs the Sunday schedule.
     christmas = date(2026, 12, 25)
@@ -249,7 +260,7 @@ def test_rush_hour_on_dst_days_is_local_time(day, hours, at_0810):
     ],
 )
 def test_trip_past_midnight_belongs_to_the_day_it_started(day, at_2510):
-    wh = one_day(day, night=["24:50:00", "25:10:00"])
+    wh = one_day(day, night=["24:50:00", "25:10:00", "25:20:00"])
     wh.today = day + timedelta(days=2)
     wh.collect(day)
     wh.collect(day + timedelta(days=1))

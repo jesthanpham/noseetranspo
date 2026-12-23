@@ -64,3 +64,24 @@ Checked with a real key, around 1 a.m. Eastern (76 vehicles in service).
 - So `ghost_trips_daily` needs 20 watched minutes, for trips a gap touches. On Dec 21 that splits the 89
   into 36 ghosts and 53 unknown.
 - The ghost count on a gap day is slightly low: a few of the unknown trips really were no-shows.
+
+## Found on 2026-12-22: waiting buses were timed when they left
+- The feed reports a stopped bus at its stop's exact position. Even so, a bus waiting at a stop often
+  got its arrival when it pulled out, and no trip ever got an arrival at its last stop (0 of 30,306 on
+  Dec 17 to 21).
+- The rule for roads a route uses twice (take the earliest leg within 25 m) was also choosing between
+  neighbouring segments of one leg. Route lines have a point every few metres, so positions landed a
+  little too far back and a parked bus never quite reached its stop. The rule now only picks the leg,
+  then takes the closest point on it. A bus within 2 m of a stop counts as at it, to allow for rounding.
+- Old and new code on the same raw positions, for stops where the feed put a bus exactly at the stop:
+
+  | | Dec 19 (Sat) | Dec 21 (Mon) |
+  | --- | --- | --- |
+  | Arrivals over 30 s after the bus was first seen there, before | 687 of 2,260 | 1,081 of 3,162 |
+  | The same, after the fix | 101 of 3,630 | 144 of 5,119 |
+  | On time, all scored stops, before | 61.3% | 64.4% |
+  | On time, all scored stops, after | 60.9% | 63.2% |
+
+- Last stops now get a time on about 41% of trips. They are left out of the scores. On the rest, the feed
+  loses the bus first, and those trips run later: a median of 1.8 min late at the timepoint before,
+  against 0.6 min for trips with a timed last stop (Dec 21).

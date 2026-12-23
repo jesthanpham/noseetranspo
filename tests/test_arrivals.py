@@ -258,3 +258,36 @@ def test_missing_start_date_is_dated_by_the_trips_first_ping_even_for_a_later_bu
     late = 5 * 3600 - 300  # 23:55 Ottawa on Dec 3; the second bus starts after midnight
     pings = drive("v1", late, 240, start=None) + drive("v2", late + 600, 240, start=None)
     assert {a.service_date for a in run(pings, LONG)} == {date(2026, 12, 3)}
+
+
+# A real route line has a point every few metres, so a bus is close to many of its segments at once.
+DENSE = geometry(
+    line_shape(*[(m, 0) for m in range(0, 2001, 10)]),
+    [(1, "a", 0.0), (2, "b", 1000.0), (3, "end", 2000.0)],
+)
+
+
+def test_position_is_not_pulled_back_along_a_dense_shape():
+    pings = [ping(T0, 700), ping(T0 + 60, 1300)]
+    assert times(run(pings, DENSE)) == {"b": T0 + 30}
+
+
+def test_last_stop_is_timed_when_the_bus_parks_there():
+    parked = [ping(T0 + s, 2000) for s in (60, 120, 180)]
+    assert times(run([ping(T0, 1400), *parked], DENSE)) == {"end": T0 + 60}
+
+
+def test_bus_waiting_at_a_stop_arrives_when_it_pulls_in_not_when_it_leaves():
+    # The feed reports a stopped bus at its stop, but coordinates are rounded: here 0.5 m short.
+    waiting = [ping(T0 + s, 999.5) for s in (60, 120, 180, 240, 300)]
+    pings = [ping(T0, 500), *waiting, ping(T0 + 360, 1500)]
+    assert times(run(pings, DENSE)) == {"b": T0 + 60}
+
+
+def test_dense_loop_still_prefers_the_way_out():
+    # Out and back on the same road, 20 m apart, with a point every 10 m on both legs.
+    out = [(m, 0) for m in range(0, 1001, 10)]
+    back = [(m, 20) for m in range(1000, -1, -10)]
+    loop = geometry(line_shape(*out, *back), [(1, "a", 0.0), (2, "b", 900.0), (3, "c", 1120.0)])
+    pings = [ping(T0, 700), ping(T0 + 60, 880, 18), ping(T0 + 120, 940)]
+    assert times(run(pings, loop)) == {"b": T0 + 80}

@@ -8,7 +8,7 @@ models:
         data_tests: [unique, not_null]
       - name: schedule_match_rate
         description: >
-          Share of arrivals at scheduled timepoints (not the trip's first stop) that matched the schedule.
+          Share of arrivals at scheduled timepoints (not the trip's first or last stop) that matched the schedule.
           Arrivals of trips that aren't in the schedule are not counted here; see trip_match_rate.
       - name: trip_match_rate
         description: Share of trips seen that day whose trip_id is in the schedule. Null if no trips were seen.

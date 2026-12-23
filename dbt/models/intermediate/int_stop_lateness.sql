@@ -7,8 +7,8 @@
     )
 }}
 
--- One row per observed arrival at a timepoint stop (not the trip's first stop), compared with the
--- schedule. Incremental: each run rebuilds the last `lookback_days` service days, or everything from
+-- One row per observed arrival at a timepoint stop (not the trip's first or last stop), compared
+-- with the schedule. Incremental: each run rebuilds the last `lookback_days` service days, or everything from
 -- `rebuild_from` (YYYY-MM-DD) when a past day was reloaded.
 with arrivals as (
     select * from {{ ref('stg_arrivals') }}
@@ -39,7 +39,7 @@ joined as (
         and s.trip_id = a.trip_id
         and s.stop_sequence = a.stop_sequence
         and s.stop_id = a.stop_id
-    where not s.is_origin
+    where not s.is_origin and not s.is_terminus
 )
 
 select
