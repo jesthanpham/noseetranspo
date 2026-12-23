@@ -1,6 +1,6 @@
--- Whole-network numbers per service day. Ghost and cancellation shares are published only for
--- days that are complete and whose arrivals and trips mostly matched the schedule; otherwise a
--- collector gap or a schedule mismatch would look like buses that never showed up.
+-- Whole-network numbers per service day. Ghost and cancellation numbers are published only for days
+-- whose arrivals and trips mostly matched the schedule and where collector gaps hid at most 10% of
+-- trips. A smaller gap is fine: the trips it hid are counted as unknown, not as ghosts.
 with lateness as (
     select
         service_date,
@@ -50,6 +50,7 @@ joined as (
         l.pct_on_time,
         g.scheduled_trips,
         g.ghost_trips,
+        g.unknown_trips,
         g.ghost_pct,
         g.canceled_trips,
         g.canceled_pct,
@@ -57,7 +58,7 @@ joined as (
         t.trip_match_rate,
         coalesce(c.complete, false) as complete,
         -- A missing rate (nothing to match, for example no trips seen) counts as 0: not reliable.
-        coalesce(c.complete, false)
+        coalesce(safe_divide(g.unknown_trips, g.scheduled_trips), 1) <= 0.1
             and coalesce(m.schedule_match_rate, 0) >= 0.8
             and coalesce(t.trip_match_rate, 0) >= 0.8 as trip_counts_reliable
     from lateness as l
@@ -70,8 +71,9 @@ joined as (
 -- The counts are withheld with the shares: anything holding a count can work out the share itself.
 -- The raw counts for every day stay in ghost_trips_daily.
 select
-    * except (ghost_trips, ghost_pct, canceled_trips, canceled_pct),
+    * except (ghost_trips, unknown_trips, ghost_pct, canceled_trips, canceled_pct),
     if(trip_counts_reliable, ghost_trips, null) as ghost_trips,
+    if(trip_counts_reliable, unknown_trips, null) as unknown_trips,
     if(trip_counts_reliable, canceled_trips, null) as canceled_trips,
     if(trip_counts_reliable, ghost_pct, null) as ghost_pct,
     if(trip_counts_reliable, canceled_pct, null) as canceled_pct

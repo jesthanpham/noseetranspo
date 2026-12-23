@@ -44,3 +44,23 @@ Checked with a real key, around 1 a.m. Eastern (76 vehicles in service).
   published share at 12.7%. Buses alone were 51 of 4,715 (1.1%).
 - `ghost_trips_daily` now counts bus trips only (`route_type` other than 0). The O-Train marts are left
   in place and stay empty until the feed carries trains.
+
+## Found on 2026-12-22: telling a missing bus from a data gap
+- On Dec 21 OC Transpo's API answered nearly every request with an empty HTTP 400 from 12:36 to 13:26.
+  The raw ghost count was 89, against 51 to 67 on the four days before.
+- To see how much of a trip has to be watched before "never seen" means something, 50-minute holes were
+  cut into Dec 18 to 20 at six times of day (07:36, 09:36, 12:36, 15:36, 17:36, 20:36). For trips that
+  really ran and overlapped a hole, this is how many would have looked like ghosts:
+
+  | Scheduled minutes still watched | Trips | False ghosts |
+  | --- | --- | --- |
+  | 0 | 1,295 | 712 (55%) |
+  | 1-4 | 626 | 86 (14%) |
+  | 5-9 | 805 | 23 (2.9%) |
+  | 10-14 | 829 | 9 (1.1%) |
+  | 15-19 | 767 | 3 (0.4%) |
+  | 20 or more | 3,782 | 5 (0.1%) |
+
+- So `ghost_trips_daily` needs 20 watched minutes, for trips a gap touches. On Dec 21 that splits the 89
+  into 36 ghosts and 53 unknown.
+- The ghost count on a gap day is slightly low: a few of the unknown trips really were no-shows.
