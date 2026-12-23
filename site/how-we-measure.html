@@ -47,8 +47,13 @@
       Only bus trips are counted. Trains never appear in the live feed, so every train would look like a ghost.
       It may have been a no-show, or it may have run with its tracker off.
       Ghost buses are reported on their own and are not counted as on time or late.
-      Announced cancellations are counted separately. We only publish these shares for days with complete data,
-      where at least 80% of arrivals at timepoints and at least 80% of the trips we saw matched the schedule, so our own gaps don't show up as missing buses.</p>
+      Announced cancellations are counted separately.</p>
+    <p>If our data has a gap, a bus that ran during it can look like a ghost. So a trip we never saw only counts as a ghost
+      if no gap touched its scheduled time, or if we were still watching for at least 20 minutes of it.
+      Otherwise it goes under "can't tell". We tested this by hiding 50-minute stretches of data we did have:
+      with 20 minutes or more of watching, we missed about 1 in 750 buses that really ran.
+      If gaps hid more than 10% of the day's trips, or less than 80% of arrivals at timepoints or of the trips we saw
+      matched the schedule, we show the last day we could count instead.</p>
 
     <h2>Missing data</h2>
     <p>Sometimes our collector misses minutes. A day is marked <strong>incomplete</strong> if we missed
