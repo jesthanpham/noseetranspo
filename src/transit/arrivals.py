@@ -7,8 +7,8 @@ measured from where the bus was (rule written up in the README's "How we measure
    Each ping must be near the previous one along the route, so a route that doubles back over the
    same street is not confused with its other leg.
 2. A stop's arrival time is linear interpolation between the last ping before the stop and the
-   first ping at or after it. Both pings must exist and be at most MAX_GAP_S apart; otherwise
-   that stop gets no arrival (we can't tell when the bus went by).
+   first ping at or after it (within AT_STOP_M counts as at it). Both pings must exist and be at
+   most MAX_GAP_S apart; otherwise that stop gets no arrival (we can't tell when the bus went by).
 Two buses can report the same trip (a replacement, or one still signed on to it), so each vehicle is
 followed on its own and positions from different buses are never joined up. A stop passed by both
 gets one arrival per bus; the daily job keeps the earliest.
@@ -20,6 +20,7 @@ from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
+from itertools import pairwise
 from typing import Literal
 
 from transit.config import TZ
@@ -32,6 +33,8 @@ MAX_BACKWARD_M = 60.0  # how far behind the previous ping a point may fall and s
 MAX_SPEED_MPS = 30.0  # 108 km/h: how far ahead of the previous ping a point may fall
 FORWARD_SLACK_M = 200.0
 LEG_TIE_M = 25.0  # among legs this close to the best fit, prefer the earliest one still ahead of the bus
+SAME_LEG_M = 75.0  # tied points closer together than this along the route are on one leg, not two
+AT_STOP_M = 2.0  # the feed reports a stopped bus at its stop, give or take coordinate rounding
 
 
 @dataclass(frozen=True)
@@ -62,8 +65,13 @@ def _fit(shape, p: VehiclePing, anchor: tuple[int, float] | None):
     best = min(found, key=lambda c: c.off_m, default=None)
     if best:
         # Legs that fit about equally well (a loop's start and end, a road used both ways):
-        # take the earliest, so the bus is never placed further along than it has gone.
-        best = min((c for c in found if c.off_m <= best.off_m + LEG_TIE_M), key=lambda c: c.along_m)
+        # take the earliest, so the bus is never placed further along than it has gone. Then take
+        # the closest point on that leg: its other segments nearby would place the bus too far back.
+        tied = sorted((c for c in found if c.off_m <= best.off_m + LEG_TIE_M), key=lambda c: c.along_m)
+        end = next(
+            (i for i, (a, b) in enumerate(pairwise(tied), 1) if b.along_m - a.along_m > SAME_LEG_M), None
+        )
+        best = min(tied[:end], key=lambda c: c.off_m)
     if best is None or best.off_m > MAX_OFF_SHAPE_M:
         return None
     return best
@@ -108,13 +116,13 @@ def _trip_arrivals(pings: list[VehiclePing], geom: TripGeometry) -> list[Arrival
     for vehicle_pings in _by_vehicle(pings):
         track = _track(vehicle_pings, geom)
         for seq, stop_id, stop_d in geom.stops:
-            after = next((i for i, (_, d) in enumerate(track) if d >= stop_d), None)
+            after = next((i for i, (_, d) in enumerate(track) if d >= stop_d - AT_STOP_M), None)
             if after is None or after == 0:
                 continue  # stop is before the first ping or after the last
             (t0, d0), (t1, d1) = track[after - 1], track[after]
             if t1 - t0 > MAX_GAP_S:
                 continue
-            arrived = round(t0 + (stop_d - d0) / (d1 - d0) * (t1 - t0))
+            arrived = round(t0 + min((stop_d - d0) / (d1 - d0), 1.0) * (t1 - t0))
             arrivals.append(
                 Arrival(service_date, pings[0].trip_id, route_id, stop_id, seq, arrived, "interpolated")
             )

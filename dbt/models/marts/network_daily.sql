@@ -24,8 +24,8 @@ match_rate as (
         on s.service_date = a.service_date
         and s.trip_id = a.trip_id
         and s.stop_sequence = a.stop_sequence
-    -- Only arrivals that could match: timepoints other than the origin.
-    where s.trip_id is not null and not s.is_origin
+    -- Only arrivals that could match: timepoints other than the first and last stop.
+    where s.trip_id is not null and not s.is_origin and not s.is_terminus
     group by a.service_date
 ),
 
