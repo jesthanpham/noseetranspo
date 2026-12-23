@@ -12,6 +12,10 @@ from pathlib import Path
 
 QUERIES = {
     "network_daily": "select * from `{ds}.network_daily` order by service_date desc limit 1",
+    # The newest day whose missed buses could be counted: usually the same day as network_daily's.
+    "counted_day": (
+        "select * from `{ds}.network_daily` where trip_counts_reliable order by service_date desc limit 1"
+    ),
     "collector_health": (
         "select count(*) as days_collected, safe_divide(sum(polls), sum(expected_polls)) as uptime_pct "
         "from `{ds}.collector_health`"
@@ -52,9 +56,11 @@ def _write(out_dir: Path, name: str, payload) -> Path:
 def export_site_data(client, dataset: str, out_dir: Path, now: datetime | None = None) -> list[Path]:
     now = now or datetime.now(UTC)
     latest = _rows(client, dataset, "network_daily")
+    counted = _rows(client, dataset, "counted_day")
     (health,) = _rows(client, dataset, "collector_health") or [{"days_collected": 0, "uptime_pct": None}]
     summary = {
         "latest": latest[0] if latest else None,
+        "counted": counted[0] if counted else None,
         "meta": {"generated_at": now.isoformat(), **health},
     }
 

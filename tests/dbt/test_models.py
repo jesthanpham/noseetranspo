@@ -58,10 +58,48 @@ def test_ghost_and_cancelled_trips():
             "scheduled_trips": 5,
             "canceled_trips": 2,
             "ghost_trips": 1,
+            "unknown_trips": 0,
             "canceled_pct": pytest.approx(0.4),
             "ghost_pct": pytest.approx(0.2),
         }
     ]
+
+
+def test_a_trip_hidden_by_a_collector_gap_is_unknown_not_a_ghost():
+    # Blind from 11:59 (the last good poll) to 12:50. A trip needs 20 watched minutes to be judged.
+    wh = one_day(
+        TUESDAY,
+        before=["11:00:00", "11:40:00"],  # doesn't touch the gap
+        inside=["12:05:00", "12:40:00"],
+        watched_19=["11:40:00", "12:30:00"],
+        watched_20=["11:39:00", "12:30:00"],
+        short_after=["12:55:00", "13:00:00"],  # a short trip outside the gap is judged as usual
+        seen=["12:05:00", "12:40:00"],  # ran late and was seen after the gap
+        cancelled=["12:05:00", "12:40:00"],
+    )
+    wh.collect(TUESDAY, missed=[("12:00", 50)])
+    wh.see(TUESDAY, "seen")
+    wh.status(TUESDAY, "cancelled", canceled=True)
+    (day,) = wh.rows("ghost_trips_daily")
+    assert (day["scheduled_trips"], day["canceled_trips"]) == (7, 1)
+    assert day["unknown_trips"] == 2  # inside, watched_19
+    assert day["ghost_trips"] == 3  # before, watched_20, short_after
+
+
+def test_gaps_during_one_trip_add_up():
+    wh = one_day(TUESDAY, t=["12:00:00", "12:40:00"])
+    wh.collect(TUESDAY, missed=[("12:05", 10), ("12:25", 10)])  # 11 blind minutes each: 18 watched
+    (day,) = wh.rows("ghost_trips_daily")
+    assert (day["ghost_trips"], day["unknown_trips"]) == (0, 1)
+
+
+def test_a_gap_after_midnight_hides_the_night_before():
+    wh = one_day(TUESDAY, night=["24:50:00", "25:10:00"])
+    wh.today = TUESDAY + timedelta(days=2)
+    wh.collect(TUESDAY)
+    wh.collect(TUESDAY + timedelta(days=1), missed=[("00:40", 40)])
+    day = wh.by_day("ghost_trips_daily")[TUESDAY]
+    assert (day["ghost_trips"], day["unknown_trips"]) == (0, 1)
 
 
 def test_trains_are_not_ghosts():
@@ -82,6 +120,7 @@ def test_trains_are_not_ghosts():
             "scheduled_trips": 2,
             "canceled_trips": 0,
             "ghost_trips": 1,
+            "unknown_trips": 0,
             "canceled_pct": pytest.approx(0.0),
             "ghost_pct": pytest.approx(0.5),
         }
