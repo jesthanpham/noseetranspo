@@ -11,9 +11,9 @@ EVERY_DAY = {"ALL": ("1111111", date(2026, 12, 1), date(2026, 12, 31))}
 
 
 def warehouse(trips=10) -> Warehouse:
-    """Ten scheduled trips a day: t0, t1, ... at 08:00, 08:10 and 08:20."""
+    """Ten scheduled trips a day: t0, t1, ... at 08:00, 08:10, 08:20 and 08:30."""
     wh = Warehouse(today=DAY + timedelta(days=1))
-    times = ["08:00:00", "08:10:00", "08:20:00"]
+    times = ["08:00:00", "08:10:00", "08:20:00", "08:30:00"]
     wh.add_schedule("20261201", services=EVERY_DAY, trips={f"t{i}": ("ALL", times) for i in range(trips)})
     return wh
 
