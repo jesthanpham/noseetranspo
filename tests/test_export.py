@@ -94,6 +94,21 @@ def test_summary_has_latest_day_and_meta(tmp_path):
     }
 
 
+def test_summary_has_the_newest_day_whose_missed_buses_could_be_counted(tmp_path):
+    bad = {"service_date": date(2026, 12, 5), "trip_counts_reliable": False, "ghost_trips": None}
+    good = {"service_date": date(2026, 12, 4), "trip_counts_reliable": True, "ghost_trips": 51}
+
+    class Client(FakeClient):
+        def query(self, sql):
+            self.tables = ROWS | {"network_daily": [good if "where trip_counts_reliable" in sql else bad]}
+            return super().query(sql)
+
+    export_site_data(Client(ROWS), "proj.analytics", tmp_path, now=datetime(2026, 12, 6, tzinfo=UTC))
+    s = read(tmp_path, "summary")
+    assert s["latest"]["service_date"] == "2026-12-05"
+    assert (s["counted"]["service_date"], s["counted"]["ghost_trips"]) == ("2026-12-04", 51)
+
+
 def test_routes_are_grouped_with_days_and_hours(tmp_path):
     export_site_data(FakeClient(ROWS), "proj.analytics", tmp_path, now=datetime(2026, 12, 6, tzinfo=UTC))
     r = read(tmp_path, "routes")["95"]
@@ -106,4 +121,5 @@ def test_no_data_yet_gives_null_latest(tmp_path):
     empty = {k: [] for k in ROWS} | {"collector_health": [{"days_collected": 0, "uptime_pct": None}]}
     export_site_data(FakeClient(empty), "proj.analytics", tmp_path, now=datetime(2026, 12, 6, tzinfo=UTC))
     assert read(tmp_path, "summary")["latest"] is None
+    assert read(tmp_path, "summary")["counted"] is None
     assert read(tmp_path, "hall_of_shame") == []

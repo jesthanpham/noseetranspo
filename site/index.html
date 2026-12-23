@@ -458,7 +458,9 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
 .g-none { font-size: clamp(1.25rem, 2.2vw, 1.625rem); line-height: 1.25; max-width: 30ch; font-weight: 600; }
 .gstrip { display: flex; gap: 3px; height: 3.5rem; margin-top: 2.25rem; }
 .gstrip span { display: block; min-width: 6px; }
-.gstrip .s-ok { background: #d4d4d4; } .gstrip .s-ghost { background: var(--hot); } .gstrip .s-can { background: var(--amber); }
+.ghost .s-ok { background: #d4d4d4; } .ghost .s-ghost { background: var(--hot); } .ghost .s-can { background: var(--amber); }
+.ghost .s-unk { background: repeating-linear-gradient(135deg, #8a8a8a 0 2px, #2c2c2c 2px 5px); }
+.g-gap { margin-top: 1.25rem; max-width: 62ch; color: #e8e8e8; }
 .gkey { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: 1rem 2rem; margin-top: 1rem; }
 .gkey dt { display: flex; align-items: center; gap: .5rem; color: #d4d4d4; font-size: .9375rem; }
 .gkey dt i { width: .75rem; height: .75rem; display: inline-block; flex: none; }
@@ -1181,24 +1183,25 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
       '<div class="hchart"><ol class="strip">' + bars + '</ol><ol class="hours" aria-hidden="true">' + ticks + '</ol></div><div class="hl">' + sent + '</div>' +
       '<p class="fine">Grey dashed bars had fewer than ' + MIN_RANK_ARR + ' arrivals across the city, too few to compare. The heavy outline marks the latest hour and the one closest to on time among the rest.</p>';
   }
-  function ghostHtml(L, M) {
-    var tot = L.scheduled_trips, g = L.ghost_trips, c = L.canceled_trips, ok = tot - g - c;
-    // No count on a day the pipeline flags: a gap in collecting would look like buses that never showed up.
-    if (L.trip_counts_reliable !== true || g == null || c == null || !tot) {
-      return '<section class="sec ghost" id="ghosts"><div class="sec-in"><h3>Buses that never showed up</h3>' +
-        '<p class="g-none">Not enough data to count them on ' + esc(longDate(L.service_date)) + '.</p>' +
-        '<p class="g-def">This count is only published for a day when our collector ran nearly all day and the buses it saw matched the schedule. On any other day, a bus we failed to record would look like a bus that never showed up.</p></div></section>';
+  // L is the latest day, C the newest day whose missed buses could be counted. Usually the same day.
+  function ghostHtml(L, C, M) {
+    var open = '<section class="sec ghost" id="ghosts"><div class="sec-in"><h3>Buses that never showed up</h3>', end = '</div></section>';
+    if (!C || C.trip_counts_reliable !== true || C.ghost_trips == null || C.canceled_trips == null || !C.scheduled_trips) {
+      return open + '<p class="g-none">Not enough data to count them on ' + esc(longDate(L.service_date)) + '.</p>' + end;
     }
-    var w = function (n) { return (n / tot * 100).toFixed(2) + "%"; };
-    return '<section class="sec ghost" id="ghosts"><div class="sec-in"><h3>Buses that never showed up</h3>' +
-      '<div class="g-lead"><span class="g-big">' + nf(g) + '</span><p>of ' + nf(tot) + ' scheduled bus trips never showed up on ' + esc(longDate(L.service_date)) + '.</p></div>' +
-      '<div class="gstrip" role="img" aria-label="Of ' + nf(tot) + ' scheduled trips: ' + nf(ok) + ' showed up, ' + nf(g) + ' never showed up, ' + nf(c) + ' were cancelled.">' +
-      '<span class="s-ok" style="flex:' + w(ok) + ' 1 0"></span><span class="s-ghost" style="flex:' + w(g) + ' 1 0"></span><span class="s-can" style="flex:' + w(c) + ' 1 0"></span></div>' +
-      '<dl class="gkey"><div><dt><i style="background:#d4d4d4"></i>Showed up</dt><dd>' + nf(ok) + '<small>' + pct1(ok / tot) + '</small></dd></div>' +
-      '<div><dt><i style="background:var(--hot)"></i>Never showed up</dt><dd>' + nf(g) + '<small>' + pct1(g / tot) + '</small></dd></div>' +
-      '<div><dt><i style="background:var(--amber)"></i>Cancelled</dt><dd>' + nf(c) + '<small>' + pct1(c / tot) + '</small></dd></div></dl>' +
+    var tot = C.scheduled_trips, g = C.ghost_trips, c = C.canceled_trips, u = C.unknown_trips || 0, ok = tot - g - c - u;
+    var day = esc(longDate(C.service_date)), old = C.service_date !== L.service_date;
+    var parts = [["s-ok", "Showed up", ok], ["s-ghost", "Never showed up", g], ["s-can", "Cancelled", c]];
+    if (u) parts.push(["s-unk", "Can't tell (data gap)", u]);
+    return open +
+      '<div class="g-lead"><span class="g-big">' + nf(g) + '</span><p>of ' + nf(tot) + ' scheduled bus trips never showed up on ' + day + '.</p></div>' +
+      (old ? '<p class="g-gap">This is the last day we could count. Our data for ' + esc(longDate(L.service_date)) + " wasn't good enough." + '</p>' : "") +
+      (u ? '<p class="g-gap">' + nf(u) + ' more ' + (u === 1 ? "trip" : "trips") + ' had no bus position, but our data had a gap while ' + (u === 1 ? "it was" : "they were") + ' due. ' + (u === 1 ? "It" : "They") + ' may have run, so ' + (u === 1 ? "it isn't" : "they aren't") + ' in the ' + nf(g) + '.</p>' : "") +
+      '<div class="gstrip" role="img" aria-label="Of ' + nf(tot) + ' scheduled trips: ' + nf(ok) + ' showed up, ' + nf(g) + ' never showed up, ' + nf(c) + ' were cancelled' + (u ? ', ' + nf(u) + ' unknown because of a gap in our data' : "") + '.">' +
+      parts.map(function (p) { return '<span class="' + p[0] + '" style="flex:' + p[2] + ' 1 0"></span>'; }).join("") + '</div>' +
+      '<dl class="gkey">' + parts.map(function (p) { return '<div><dt><i class="' + p[0] + '"></i>' + p[1] + '</dt><dd>' + nf(p[2]) + '<small>' + pct1(p[2] / tot) + '</small></dd></div>'; }).join("") + '</dl>' +
       '<p class="g-def">A never-showed trip is one that was scheduled, had no bus position all day and had no cancellation notice. Cancelled trips are counted apart. Buses only: OC Transpo\'s live feed has no train positions.</p>' +
-      '<p class="g-caveat">Still being checked: a bus with its tracker off would also land here, and this is only ' + M.days_collected + ' days of data.</p></div></section>';
+      '<p class="g-caveat">Still being checked: a bus with its tracker off would also land here, and this is only ' + M.days_collected + ' days of data.</p>' + end;
   }
   function pipeHtml(L, M) {
     var missed = (100 - M.uptime_pct * 100).toFixed(1);
@@ -1228,7 +1231,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
         }
         return '<li><button type="button" data-route="' + esc(r.route_short_name) + '" aria-label="' + esc("Number " + (i + 1) + ", route " + r.route_short_name + ", " + r.route_long_name.replace(/ <> /g, " to ") + ", " + fmt1(r.avg_min_late) + " minutes late") + '"' + (ok ? "" : " disabled") + '><span class="pl" aria-hidden="true">' + (i + 1) + '</span><span class="rn" aria-hidden="true">' + esc(r.route_short_name) + '</span><span aria-hidden="true"><span class="nt">' + nmx + '</span><span class="meta">' + nf(r.arrivals) + ' arrivals, ' + pct(r.pct_on_time) + ' on time</span></span><span class="late" aria-hidden="true">' + fmt1(r.avg_min_late) + '<small>min late</small></span></button></li>';
       }).join("") + '</ol></div>';
-    var tail = ghostHtml(L, M) , pipe = pipeHtml(L, M);
+    var tail = ghostHtml(L, state.summary.counted || L, M), pipe = pipeHtml(L, M);
     if (!rt) {
       html = '<div class="a-band"><div class="a-inner">' +
         '<div class="a-actions"><button type="button" data-act="search">Find your route</button><button type="button" data-act="map">Back to the map</button></div>' +

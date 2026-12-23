@@ -73,16 +73,29 @@ def test_zero_trips_seen_is_not_reliable():
     assert day["ghost_pct"] is None
 
 
-def test_incomplete_day_withholds_ghost_share():
+def test_incomplete_day_still_counts_ghosts_when_the_gap_hid_few_trips():
+    # A 50-minute gap at noon can't hide the morning's trips, so a missing one is a real no-show.
     wh = warehouse()
-    wh.collect(DAY, missed=[("11:00", 31)])
-    run_trips(wh, DAY, *known(10))
+    wh.collect(DAY, missed=[("12:00", 50)])
+    run_trips(wh, DAY, *known(9))
+    (day,) = wh.rows("network_daily")
+    assert (day["complete"], day["trip_counts_reliable"]) == (False, True)
+    assert (day["ghost_trips"], day["unknown_trips"], day["canceled_trips"]) == (1, 0, 0)
+    assert day["ghost_pct"] == pytest.approx(0.1)
+
+
+@pytest.mark.parametrize("hidden, reliable", [(1, True), (2, False)])
+def test_at_most_ten_percent_of_trips_may_be_hidden(hidden, reliable):
+    wh = warehouse()
+    wh.collect(DAY, missed=[("07:50", 40)])  # covers every trip
+    run_trips(wh, DAY, *known(10 - hidden))
     (day,) = wh.rows("network_daily")
     assert (day["schedule_match_rate"], day["trip_match_rate"]) == (1.0, 1.0)
-    assert day["trip_counts_reliable"] is False
-    assert day["ghost_pct"] is None
-    # The home page works the share out from the count, so the count has to go too.
-    assert day["ghost_trips"] is None and day["canceled_trips"] is None
+    assert day["trip_counts_reliable"] is reliable
+    assert day["unknown_trips"] == (hidden if reliable else None)
+    assert day["ghost_trips"] == (0 if reliable else None)
+    assert day["canceled_trips"] == (0 if reliable else None)
+    assert day["ghost_pct"] == (0 if reliable else None)
 
 
 def test_low_arrival_match_rate_withholds_ghost_share():
