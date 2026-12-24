@@ -192,9 +192,30 @@ def test_a_trip_hidden_by_a_collector_gap_is_unknown_not_a_ghost():
     wh.see(TUESDAY, "seen")
     wh.status(TUESDAY, "cancelled", canceled=True)
     (day,) = wh.rows("ghost_trips_daily")
-    assert (day["scheduled_trips"], day["canceled_trips"]) == (7, 1)
-    assert day["unknown_trips"] == 2  # inside, watched_19
+    # A cancelled trip often runs after all, so a notice alone can't settle a trip we couldn't watch.
+    assert (day["scheduled_trips"], day["canceled_trips"]) == (7, 0)
+    assert day["unknown_trips"] == 3  # inside, watched_19, cancelled
     assert day["ghost_trips"] == 3  # before, watched_20, short_after
+
+
+@pytest.mark.parametrize(
+    "why, timed, canceled",
+    [
+        ("timed at half of the stops we could watch", [1, 2], 0),
+        ("timed at fewer: signed on, then never ran", [1], 1),
+        ("never seen while we were watching", [], 1),
+    ],
+)
+def test_a_cancelled_trip_partly_hidden_by_a_gap_is_judged_on_the_part_we_watched(why, timed, canceled):
+    # 7 stops over an hour. Blind from 12:29 to 13:00, so 29 of its 60 minutes were watched.
+    times = [f"12:{m}0:00" for m in range(6)] + ["13:00:00"]
+    wh = one_day(TUESDAY, t=times)
+    wh.collect(TUESDAY, missed=[("12:30", 30)])
+    if timed:
+        wh.see(TUESDAY, "t", {n: ottawa(TUESDAY, f"12:{n - 1}2") for n in timed})
+    wh.status(TUESDAY, "t", canceled=True)
+    (day,) = wh.rows("ghost_trips_daily")
+    assert (day["canceled_trips"], day["ghost_trips"], day["unknown_trips"]) == (canceled, 0, 0), why
 
 
 def test_gaps_during_one_trip_add_up():
