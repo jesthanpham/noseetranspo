@@ -1304,7 +1304,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     var tail = ghostHtml(L, state.summary.counted || L), pipe = pipeHtml(M);
     if (!rt) {
       html = '<div class="a-band a-city"><div class="a-inner">' +
-        '<div class="a-top"><div><h2 id="a-title" tabindex="-1">Ottawa, ' + esc(longDate(L.service_date)) + '</h2><p class="a-fact">' + pct(L.pct_on_time) + ' of ' + nf(L.arrivals) + ' arrivals were on time.*</p><div class="a-meter" aria-hidden="true"><span style="width:' + (L.pct_on_time * 100).toFixed(1) + '%"></span></div><p class="a-foot">*no more than 1 minute early or 5 minutes late.</p></div></div>' +
+        '<div class="a-top"><div><h2 id="a-title" tabindex="-1">Ottawa, ' + esc(longDate(L.service_date)) + '</h2><p class="a-fact">' + pct(L.pct_on_time) + ' of ' + nf(L.arrivals) + ' arrivals were on time.</p><div class="a-meter" aria-hidden="true"><span style="width:' + (L.pct_on_time * 100).toFixed(1) + '%"></span></div><p class="a-foot">On time: no more than 1 minute early or 5 minutes late.</p></div></div>' +
         '</div></div>' + rateHtml() + ridersHtml() + '<div class="a-body">' + cityHours() + '</div>' + tail +
         '<div class="a-body">' + worstHtml + '</div>' + pipe;
       el.innerHTML = html; armRise(); wireRate(); return;
