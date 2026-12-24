@@ -1118,6 +1118,9 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     var el = $("bignum");
     if (bigAnim) cancelAnimationFrame(bigAnim);
     clearTimeout(bigTimer);
+    // Same colours as the legend under the map, going by the number as shown (1.98 reads "2.0", so it is amber).
+    var shown = Math.round(v * 10) / 10;
+    el.style.color = shown > 5 ? "#ff5a3c" : shown >= 2 ? "#ffb81c" : "#e8e8e8";
     if (reduce || !window.requestAnimationFrame || typeof v !== "number") { bigNow = v; el.textContent = fmt1(v); return; }
     var from = bigNow, t0 = null, dur = 800;
     function step(ts) {
