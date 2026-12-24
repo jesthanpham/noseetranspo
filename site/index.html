@@ -341,15 +341,15 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
   .rate-stage { grid-column: 2; grid-row: 1 / span 2; }
 }
 .rfind { position: relative; max-width: 26rem; }
-.rfind input { width: 100%; height: 3.25rem; font: inherit; font-size: 1.125rem; color: var(--ink); background: var(--ground); border: 0; border-radius: 4px; padding: 0 1rem; }
+.rfind input { width: 100%; height: 3.25rem; font: inherit; font-size: 1.125rem; color: #151515; background: #fff; border: 1px solid #767676; border-radius: 4px; padding: 0 1rem; color-scheme: light; }
 .rfind input::placeholder { color: #6a6a6a; }
-.rlist { position: absolute; left: 0; right: 0; top: calc(100% + .35rem); max-height: 17rem; overflow-y: auto; background: var(--ground); color: var(--ink); border: 2px solid var(--ground); border-radius: 4px; box-shadow: 0 8px 24px rgba(0,0,0,.45); z-index: 10; }
-.rlist li { display: grid; grid-template-columns: 3.2rem 1fr; gap: .5rem; align-items: baseline; padding: .55rem .9rem; min-height: 2.75rem; cursor: pointer; border-bottom: 1px solid var(--line); }
+.rlist { position: absolute; left: 0; right: 0; top: calc(100% + .35rem); max-height: 17rem; overflow-y: auto; background: #fff; color: #151515; border: 1px solid #767676; border-radius: 4px; box-shadow: 0 8px 24px rgba(0,0,0,.3); z-index: 10; color-scheme: light; }
+.rlist li { display: grid; grid-template-columns: 3.2rem 1fr; gap: .5rem; align-items: baseline; padding: .55rem .9rem; min-height: 2.75rem; cursor: pointer; border-bottom: 1px solid #d4d4d4; }
 .rlist li:last-child { border-bottom: 0; }
 .rlist li .n { font-weight: 800; font-stretch: 70%; font-size: 1.35rem; line-height: 1; }
 .rlist li .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rlist li[aria-selected="true"] { background: var(--amber); color: #151515; }
-.rlist li.none { cursor: default; display: block; color: var(--quiet); }
+.rlist li.none { cursor: default; display: block; color: #595959; }
 .picks { margin-top: 1.25rem; }
 .picks p { color: var(--rq); font-size: .9375rem; }
 .picks ul { display: flex; flex-wrap: wrap; gap: 0 1.25rem; }
@@ -357,6 +357,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
 .picks button { min-height: 2.75rem; min-width: 2.75rem; padding: 0 .1rem; font-weight: 800; font-stretch: 70%; font-size: 1.75rem; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
 .picks button:hover, .vrow button:hover { color: var(--amber); }
 @media (prefers-color-scheme: dark) { .picks button:hover, .vrow button:hover { color: inherit; text-decoration-color: var(--hot); } }
+#rstage { max-width: 36.25rem; }   /* 580px: buttons, stats, comment box and comments share one right edge */
 .r-empty { color: var(--rq); font-size: 1.25rem; max-width: 22ch; padding-top: .5rem; }
 .r-id { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1.25rem; }
 .r-num { font-weight: 800; font-stretch: 62%; font-size: clamp(5rem, 13vw, 9.5rem); line-height: .85; letter-spacing: -.01em; margin-left: -.03em; font-variant-numeric: tabular-nums; }
@@ -370,10 +371,12 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
 .thumb.up[aria-pressed="true"] { background: var(--amber); }
 .thumb.down[aria-pressed="true"] { background: var(--hot); }
 .r-verdict { margin-top: 1rem; min-height: 1.5em; font-size: 1.25rem; font-weight: 600; }
-#rbody::placeholder { color: #a8a8a8; opacity: 1; }
-.r-share { margin-top: 1.25rem; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; }
-.r-share button { min-height: 2.75rem; padding: 0 1rem; font-weight: 700; color: inherit; background: none; border: 2px solid currentColor; cursor: pointer; }
-.r-share span { color: var(--rq); font-size: .9375rem; }
+#rbody::placeholder { color: #6a6a6a; opacity: 1; }
+.r-nm { flex: 1 1 12rem; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 1rem; }
+.r-share { min-height: 2.75rem; margin-block: -.6rem; padding: 0; font-size: .9375rem; color: var(--rq); background: none; border: 0; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.r-share:hover { color: inherit; }
+.r-shared { margin-top: .75rem; color: var(--rq); font-size: .9375rem; overflow-wrap: anywhere; }
+.r-shared:empty { display: none; }
 .r-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: 1.25rem 1.5rem; margin-top: 1.75rem; }
 .r-facts dt { color: var(--rq); font-size: .9375rem; }
 .r-facts dd { font-weight: 800; font-stretch: 66%; font-size: clamp(2rem, 3.4vw, 2.75rem); line-height: 1; font-variant-numeric: tabular-nums; }
@@ -461,23 +464,24 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
 .adm { grid-column: 1 / -1; font-size: .9375rem; font-variant-numeric: tabular-nums; }
 .adm ul { list-style: none; margin: .4rem 0; padding: 0; max-height: 10rem; overflow-y: auto; }
 .adm button { min-height: 2.5rem; padding: 0; background: none; border: 0; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
-.r-tot { margin-top: .9rem; font-size: 1.125rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.r-tot { margin-top: .75rem; color: var(--rq); font-size: .9375rem; font-variant-numeric: tabular-nums; }
+.r-tot:empty { display: none; }
 .r-msg, .r-cerr { min-height: 1.5em; margin-top: .4rem; color: var(--rerr); font-size: .9375rem; }
 .r-msg:empty { min-height: 0; margin: 0; }
 .r-cerr.ok { color: inherit; }
 .r-offline { margin-top: 1.5rem; max-width: 36ch; font-size: 1.125rem; line-height: 1.35; }
-.r-talk { margin-top: 2.75rem; max-width: 34rem; }
+.r-talk { margin-top: 2.25rem; }
 .r-talk h4 { margin-bottom: .75rem; }
-.r-form label { display: block; font-weight: 700; margin-bottom: .35rem; }
-.r-form textarea { display: block; width: 100%; min-height: 6.5rem; resize: vertical; font: inherit; font-size: 1.0625rem; line-height: 1.4; color: var(--ink); background: var(--ground); border: 0; border-radius: 4px; padding: .7rem 1rem; }
+.r-form textarea { display: block; width: 100%; min-height: 6.5rem; resize: vertical; font: inherit; font-size: 1.0625rem; line-height: 1.4; color: #151515; background: #fff; border: 1px solid #767676; border-radius: 4px; padding: .7rem 1rem; color-scheme: light; }
 .r-formrow { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-top: .6rem; }
 .r-post { min-height: 2.75rem; min-width: 6rem; padding: 0 1.5rem; color: #151515; background: var(--amber); border: 0; border-radius: 4px; font-weight: 700; cursor: pointer; }
 .r-post:disabled { opacity: .5; cursor: default; }
 .r-count { margin-left: auto; color: var(--rq); font-size: .9375rem; font-variant-numeric: tabular-nums; }
 .r-count.over { color: var(--rerr); font-weight: 700; }
 .r-rule { color: var(--rq); font-size: .9375rem; }
+@media (max-width: 480px) { .r-rule { order: 1; flex-basis: 100%; } }
 /* about four comments tall, then it scrolls, so a busy route never stretches the section */
-.clist { margin-top: 1.25rem; max-height: 23rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; scrollbar-width: thin; padding-right: 1rem; }
+.clist { margin-top: 1.25rem; max-height: 23rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .crow { display: grid; gap: .2rem; padding: .85rem 0; border-bottom: 1px solid var(--rline); }
 .cb { overflow-wrap: anywhere; font-size: 1.0625rem; line-height: 1.4; }
 .cm { display: flex; align-items: center; gap: 1rem; color: var(--rq); font-size: .875rem; }
@@ -1564,7 +1568,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
   }
   function totalsText(n) {
     var t = api.totals[n];
-    if (!t || (!t.up && !t.down)) return "No votes yet.";
+    if (!t || (!t.up && !t.down)) return "";   // no votes: say nothing
     return t.up + (t.up === 1 ? " like" : " likes") + ", " + t.down + (t.down === 1 ? " dislike" : " dislikes") + ".";
   }
   function vmsg(txt) { var el = $("rvmsg"); if (el) el.textContent = txt || ""; $("hv-e").textContent = state.sel ? txt || "" : ""; }
@@ -1622,18 +1626,17 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
       return;
     }
     if (!rt) { st.innerHTML = '<p class="r-empty">Pick a route and it shows up here.</p>'; return; }
-    st.innerHTML = '<div class="r-id"><span class="r-num">' + esc(rt.num) + '</span><span class="r-name">' + esc(plain(rt)) + '</span></div>' +
+    st.innerHTML = '<div class="r-id"><span class="r-num">' + esc(rt.num) + '</span><div class="r-nm"><span class="r-name">' + esc(plain(rt)) + '</span><button type="button" class="r-share" data-share="' + esc(rt.num) + '">Share this route</button></div></div><p class="r-shared" id="rshared" role="status"></p>' +
       '<div class="r-vote" role="group" aria-label="Your vote on route ' + esc(rt.num) + '"><button type="button" class="thumb up" data-vote="up" aria-pressed="false">' + UP + '<span>Like</span></button><button type="button" class="thumb down" data-vote="down" aria-pressed="false">' + DOWN + '<span>Dislike</span></button></div>' +
       '<p class="r-tot" id="rtot"></p><p class="r-msg" id="rvmsg" role="alert"></p>' +
       '<p class="r-verdict" id="rverdict" role="status"></p>' +
       (rt === state.sel ? '' : '<dl class="r-facts"><div><dt>Average delay</dt><dd>' + fmt1(rt.late) + ' min</dd></div><div><dt>On time</dt><dd>' + pct(rt.ot) + '<small>of ' + nf(rt.arr) + ' arrivals</small></dd></div>' +
-      '<div><dt>Rank by lateness</dt><dd>' + (rt.rank ? '#' + rt.rank + '<small>latest of ' + state.ranked.length + ' routes with enough trips to rank</small>' : 'None<small>Fewer than ' + MIN_RANK_ARR + ' arrivals.</small>') + '</dd></div></dl>') +   // the first screen already shows these for the picked route
-      '<p class="r-share"><button type="button" data-share="' + esc(rt.num) + '">Share route ' + esc(rt.num) + '</button><span id="rshared" role="status"></span></p>' +
+      '<div><dt>Rank by lateness</dt><dd>' + (rt.rank ? '#' + rt.rank + '<small>of ' + state.ranked.length + ' routes</small>' : 'None<small>Fewer than ' + MIN_RANK_ARR + ' arrivals.</small>') + '</dd></div></dl>') +   // the first screen already shows these for the picked route
       '<div class="r-talk"><h4 id="rch" tabindex="-1">Comments on route ' + esc(rt.num) + '</h4>' +
-      '<form class="r-form" id="rform" novalidate><label for="rbody">Say something about route ' + esc(rt.num) + '</label>' +
+      '<form class="r-form" id="rform" novalidate><label class="sr-only" for="rbody">Say something about route ' + esc(rt.num) + '</label>' +
       '<textarea id="rbody" rows="3" autocomplete="off" aria-describedby="rcount rrule" placeholder="' + esc(prompt(rt)) + '"></textarea>' +
-      '<div class="r-formrow"><button type="submit" class="r-post" id="rpost">Post</button><span class="r-count" id="rcount">0 / ' + MAXC + '</span></div>' +
-      '<p class="r-cerr" id="rcmsg" role="status"></p><p class="r-rule" id="rrule">Anonymous. No links. Be decent.</p></form>' +
+      '<div class="r-formrow"><button type="submit" class="r-post" id="rpost">Post</button><p class="r-rule" id="rrule">Anonymous. No links. Be decent.</p><span class="r-count" id="rcount">0 / ' + MAXC + '</span></div>' +
+      '<p class="r-cerr" id="rcmsg" role="status"></p></form>' +
       '<div id="rcl"></div></div>';
     paintVote();
     var ta = $("rbody"); ta.value = drafts[rt.num] || ""; countBody();
