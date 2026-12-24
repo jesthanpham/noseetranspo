@@ -194,10 +194,6 @@ canvas:focus-visible { outline: 3px solid var(--amber); outline-offset: -3px; }
 .a-rank { margin-top: .6rem; font-size: 1.125rem; max-width: 40ch; }
 .a-rank a { color: inherit; text-underline-offset: 3px; text-decoration-thickness: 2px; }
 .a-body { padding: 2.25rem var(--edge) 3.5rem; max-width: calc(72rem + 2 * var(--edge)); }
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 1.25rem 2rem; margin-bottom: 2.5rem; }
-.stats dt { color: var(--quiet); font-size: .9375rem; }
-.stats dd { font-weight: 800; font-stretch: 66%; font-size: clamp(2.5rem, 6vw, 4rem); line-height: 1; font-variant-numeric: tabular-nums; }
-.stats dd small { font-size: .9375rem; font-weight: 400; font-stretch: 100%; color: var(--quiet); display: block; margin-top: .3rem; line-height: 1.3; }
 .a-body h3 { font-size: clamp(1.6rem, 3vw, 2.25rem); margin-bottom: .4rem; }
 .a-body .sub { color: var(--quiet); max-width: 62ch; margin-bottom: 1.25rem; font-size: .9375rem; }
 .strip { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 3px; height: 11rem; align-items: end; border-bottom: 2px solid var(--ink); }
@@ -225,7 +221,7 @@ th:first-child, td:first-child { text-align: left; padding-left: 0; }
 thead th { font-weight: 600; color: var(--quiet); font-size: .875rem; border-bottom: 2px solid var(--ink); }
 td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
 .worst { margin-top: 2.75rem; }
-.worst .fine { margin: 0 0 1.75rem; }
+.worst .sub { margin-bottom: 1.75rem; }
 .hall { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: .5rem; align-items: end; }
 .hall > li { grid-column: 1 / -1; }
 .hall > li.pd { grid-row: 1; grid-column: auto; align-self: end; clip-path: inset(-4rem -1rem -6px -1rem); }
@@ -332,6 +328,9 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
 .rate .sub { color: var(--rq); max-width: 34ch; font-size: 1.0625rem; margin-bottom: 1.5rem; }
 .rate-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2.5rem; }
 .rate-pick, .rate-votes, .rate-stage { min-width: 0; }
+.rate-votes[hidden] { display: none; }
+#rate-h:focus { outline: none; }
+@media (max-width: 900px) { .rate-stage:has(.r-empty) { display: none; } }   /* one column: no need for an empty box */
 @media (min-width: 901px) {
   .rate-grid { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); grid-template-rows: auto 1fr; column-gap: 4.5rem; align-items: start; }
   .rate-pick { grid-column: 1; grid-row: 1; }
@@ -341,7 +340,6 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
   .rate-stage { grid-column: 2; grid-row: 1 / span 2; }
 }
 .rfind { position: relative; max-width: 26rem; }
-.rfind label { display: block; font-weight: 700; margin-bottom: .35rem; }
 .rfind input { width: 100%; height: 3.25rem; font: inherit; font-size: 1.125rem; color: var(--ink); background: var(--ground); border: 0; border-radius: 4px; padding: 0 1rem; }
 .rfind input::placeholder { color: #6a6a6a; }
 .rlist { position: absolute; left: 0; right: 0; top: calc(100% + .35rem); max-height: 17rem; overflow-y: auto; background: var(--ground); color: var(--ink); border: 2px solid var(--ground); border-radius: 4px; box-shadow: 0 8px 24px rgba(0,0,0,.45); z-index: 10; }
@@ -389,7 +387,6 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
 .vrow .vl { font-variant-numeric: tabular-nums; color: var(--rq); font-size: .9375rem; white-space: nowrap; }
 .vrow .va { display: flex; gap: 0 .75rem; margin-left: auto; }
 .vrow .va button { min-height: 2.75rem; min-width: 2.75rem; padding: 0 .1rem; font-size: .9375rem; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; }
-.v-none { color: var(--rq); max-width: 32ch; }
 .vrow .vgap { width: 1.25rem; flex: none; }
 .vmine { flex: 1 0 100%; padding: 0 0 .7rem 1.85rem; }
 .vmh { color: var(--rq); font-size: .8125rem; }
@@ -421,9 +418,8 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
 .pv-sec { background: var(--cell); }
 .pv-sec h3 { font-size: clamp(1.6rem, 3vw, 2.25rem); margin-bottom: .4rem; }
 .pv-sec .sub { color: var(--quiet); }
-.pv-h, .rw li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 5rem; }
-.pv-h { margin-top: 2rem; }
-.pv-h h4 { font-size: 1.25rem; font-weight: 700; font-stretch: 78%; padding-bottom: .6rem; border-bottom: 2px solid var(--ink); }
+#riders { margin-top: 1.25rem; }
+.rw li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 5rem; }
 .rw li { border-bottom: 0; align-items: stretch; }
 .rw li > button { border-bottom: 1px solid var(--line); }
 .rw li > button { align-content: center; }
@@ -433,7 +429,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
 .rwn { color: var(--quiet); font-size: .9375rem; }
 .lk[aria-pressed="true"] { font-weight: 700; text-decoration: none; }
 @media (max-width: 800px) {
-  .pv-h, .rw li { grid-template-columns: minmax(0, 1fr); }
+  .rw li { grid-template-columns: minmax(0, 1fr); }
   .rw li > button { border-bottom: 0; }
   .rwc { padding: 0 0 .9rem 5rem; }
 }
@@ -554,6 +550,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
   .hall > li.p1 { order: 1; } .hall > li.p2 { order: 2; } .hall > li.p3 { order: 3; }
   .hall > li:nth-child(4) { grid-row: auto; order: 4; }
   .hall > li { order: 5; }
+  .hall > li:nth-child(n+6) { display: none; }   /* phones stop at five */
   .hall .stand { padding-bottom: .5rem; }
   .hall .pd .rn { font-size: 4rem; }
   .hall .blk { height: 3.25rem; width: calc(var(--r) * 100%); padding: .4rem .8rem; font-size: 2.5rem; }
@@ -641,7 +638,6 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     <p>Not affiliated with the City of Ottawa or OC Transpo. Uses OC Transpo open data under the City of Ottawa Open Data licence. Nothing here is an official statistic.</p>
     <div class="links">
       <a href="/how-we-measure.html">How we measure, in detail</a>
-      <a href="https://github.com/jesthanpham/noseetranspo" target="_blank" rel="noopener">GitHub</a>
     </div>
   </div>
 </footer>
@@ -720,6 +716,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     var fullDates = {};
     Object.keys(routesJson).forEach(function (k) { (routesJson[k].days || []).forEach(function (d) { if (d.complete) fullDates[d.service_date] = 1; }); });
     state.days = Math.max(1, Object.keys(fullDates).length);
+    state.fullDates = Object.keys(fullDates);
     for (var h = 0; h < 24; h++) state.hourTot.push({ arr: 0, wsum: 0 });
     Object.keys(routesJson).forEach(function (k) {
       var r = routesJson[k], byHour = {};
@@ -1239,7 +1236,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
       : '<p>No two hours have enough arrivals to compare.</p>';
     return '<h3>Late by the hour</h3><p class="sub">Average minutes late across all routes, for each hour of the day. It averages the ' + state.days + (state.days === 1 ? ' complete day' : ' complete days') + ' collected so far. Pick an hour to replay it on the map.</p>' +
       '<div class="hchart"><ol class="strip">' + bars + '</ol><ol class="hours" aria-hidden="true">' + ticks + '</ol></div><div class="hl">' + sent + '</div>' +
-      '<p class="fine">Grey dashed bars had fewer than ' + MIN_RANK_ARR + ' arrivals across the city, too few to compare. The heavy outline marks the latest hour and the one closest to on time among the rest.</p>';
+      (rows.some(function (r) { return r.late !== null && !r.ranked; }) ? '<p class="fine">Grey dashed bars had fewer than ' + MIN_RANK_ARR + ' arrivals across the city, too few to compare.</p>' : '');
   }
   // L is the latest day, C the newest day whose missed buses could be counted. Usually the same day.
   function ghostHtml(L, C, M) {
@@ -1258,15 +1255,17 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
       '<div class="gstrip" role="img" aria-label="Of ' + nf(tot) + ' scheduled trips: ' + nf(ok) + ' showed up, ' + nf(g) + ' never showed up, ' + nf(c) + ' were cancelled' + (u ? ', ' + nf(u) + ' unknown because of a gap in our data' : "") + '.">' +
       parts.map(function (p) { return '<span class="' + p[0] + '" style="flex:' + p[2] + ' 1 0"></span>'; }).join("") + '</div>' +
       '<dl class="gkey">' + parts.map(function (p) { return '<div><dt><i class="' + p[0] + '"></i>' + p[1] + '</dt><dd>' + nf(p[2]) + '<small>' + pct1(p[2] / tot) + '</small></dd></div>'; }).join("") + '</dl>' +
-      '<p class="g-def">A never-showed trip is one that was scheduled, had no bus position all day and had no cancellation notice. Cancelled trips are counted apart. Buses only: OC Transpo\'s live feed has no train positions.</p>' +
+      '<p class="g-def">A never-showed trip is one that was scheduled, had no bus position all day and had no cancellation notice. Buses only: OC Transpo\'s live feed has no train positions.</p>' +
       '<p class="g-caveat">Still being checked: a bus with its tracker off would also land here, and this is only ' + M.days_collected + ' days of data.</p>' + end;
   }
-  function pipeHtml(L, M) {
+  // How many complete days sit in a date range (dates are YYYY-MM-DD, so they compare as text).
+  function completeDays(from, to) { return state.fullDates.filter(function (d) { return d >= from && d <= to; }).length; }
+  function pipeHtml(M) {
     var missed = (100 - M.uptime_pct * 100).toFixed(1);
     var steps = [
       ["Every minute", "A script on AWS Lambda grabs OC Transpo's live feed of where every bus is."],
-      ["Saved", "The raw file goes straight into S3, untouched. If the math turns out wrong, any day can be rebuilt from it. " + M.days_collected + " days are in there so far."],
-      ["Next morning", "GitHub Actions runs the daily job. The feed only has GPS positions, so Python figures out when each bus reached each stop. That was " + nf(L.arrivals) + " arrivals on the latest day."],
+      ["Saved", "The raw file goes straight into S3, untouched. If the math turns out wrong, any day can be rebuilt from it."],
+      ["Next morning", "GitHub Actions runs the daily job. The feed only has GPS positions, so Python figures out when each bus reached the stops that have a set time on the schedule."],
       ["Loaded", "Those arrivals go into BigQuery, and SQL works out the averages on this page."],
       ["Checked", DBT_TESTS + " dbt tests run on the numbers. If one fails, the page doesn't update."]
     ];
@@ -1279,8 +1278,9 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
   function renderAnalysis(rt) {
     var el = $("analysis"), L = state.summary.latest, M = state.summary.meta, html;
     var worstList = state.hs.slice(0, 10), hs0 = state.hs[0];
+    var hsDays = completeDays(hs0.from_date, hs0.to_date);
     var PL = ["worst", "second worst", "third worst"], PN = ["1", "2", "3"], top0 = worstList[0] ? worstList[0].avg_min_late : 1;
-    var worstHtml = '<div class="worst"><h3>Hall of Shame</h3><p class="sub">Average minutes late, ' + esc(shortDate(hs0.from_date)) + ' to ' + esc(shortDate(hs0.to_date)) + '. Pick one to see it on the map.</p><p class="fine">Block height is minutes late.</p><ol class="hall' + (reduce ? ' up' : '') + '" id="hall" role="list">' +
+    var worstHtml = '<div class="worst"><h3>Hall of Shame</h3><p class="sub">Average minutes late over ' + hsDays + (hsDays === 1 ? ' complete day, ' : ' complete days, ') + esc(shortDate(hs0.from_date)) + ' to ' + esc(shortDate(hs0.to_date)) + '. Pick one to see it on the map.</p><ol class="hall' + (reduce ? ' up' : '') + '" id="hall" role="list">' +
       worstList.map(function (r, i) {
         var ok = !!state.byNum[r.route_short_name], nmx = esc(r.route_long_name.replace(/ <> /g, " to "));
         if (i < 3) {
@@ -1289,11 +1289,10 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
         }
         return '<li><button type="button" data-route="' + esc(r.route_short_name) + '" aria-label="' + esc("Number " + (i + 1) + ", route " + r.route_short_name + ", " + r.route_long_name.replace(/ <> /g, " to ") + ", " + fmt1(r.avg_min_late) + " minutes late") + '"' + (ok ? "" : " disabled") + '><span class="pl" aria-hidden="true">' + (i + 1) + '</span><span class="rn" aria-hidden="true">' + esc(r.route_short_name) + '</span><span aria-hidden="true"><span class="nt">' + nmx + '</span><span class="meta">' + nf(r.arrivals) + ' arrivals, ' + pct(r.pct_on_time) + ' on time</span></span><span class="late" aria-hidden="true">' + fmt1(r.avg_min_late) + '<small>min late</small></span></button></li>';
       }).join("") + '</ol></div>';
-    var tail = ghostHtml(L, state.summary.counted || L, M), pipe = pipeHtml(L, M);
+    var tail = ghostHtml(L, state.summary.counted || L, M), pipe = pipeHtml(M);
     if (!rt) {
       html = '<div class="a-band"><div class="a-inner">' +
-        '<div class="a-actions"><button type="button" data-act="search">Find your route</button><button type="button" data-act="map">Back to the map</button></div>' +
-        '<div class="a-top"><div><h2 id="a-title" tabindex="-1">Ottawa, ' + esc(longDate(L.service_date)) + '</h2><p class="a-fact">' + pct(L.pct_on_time) + ' of ' + nf(L.arrivals) + ' arrivals were on time.</p><div class="a-meter" aria-hidden="true"><span style="width:' + (L.pct_on_time * 100).toFixed(1) + '%"></span></div><p class="a-rank">On time means no more than 1 minute early or 5 minutes late. Pick a route to see how it did.</p></div></div>' +
+        '<div class="a-top"><div><h2 id="a-title" tabindex="-1">Ottawa, ' + esc(longDate(L.service_date)) + '</h2><p class="a-fact">' + pct(L.pct_on_time) + ' of ' + nf(L.arrivals) + ' arrivals were on time.</p><div class="a-meter" aria-hidden="true"><span style="width:' + (L.pct_on_time * 100).toFixed(1) + '%"></span></div><p class="a-rank">On time means no more than 1 minute early or 5 minutes late.</p></div></div>' +
         '</div></div>' + rateHtml() + ridersHtml() + '<div class="a-body">' + cityHours() + '</div>' + tail +
         '<div class="a-body">' + worstHtml + '</div>' + pipe;
       el.innerHTML = html; armRise(); wireRate(); return;
@@ -1323,15 +1322,13 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
       return '<tr><td>' + esc(dayName(d.service_date)) + (d.complete ? "" : '<span class="part">partial day</span>') + '</td><td>' + nf(d.arrivals) + '</td><td>' + fmt1(d.avg_min_late) + ' min</td><td>' + pct(d.pct_on_time) + '</td></tr>';
     }).join("");
     html = '<div class="a-band"><div class="a-inner">' +
-      '<div class="a-actions"><button type="button" data-act="map">Back to the map</button><button type="button" data-share="' + esc(rt.num) + '">Share this route</button><button type="button" data-act="search">Pick another route</button><button type="button" data-act="clear">Back to downtown</button></div>' +
+      '<div class="a-actions"><button type="button" data-act="search">Pick another route</button></div>' +
       '<div class="a-top"><div class="a-num">' + esc(rt.num) + '</div><div><h2 id="a-title" tabindex="-1">' + esc(plain(rt)) + '</h2><p class="a-rank">' + esc(rankTxt) + '</p></div></div>' +
       '</div></div><div class="a-body">' +
-      '<dl class="stats"><div><dt>Average delay</dt><dd>' + fmt1(rt.late) + ' min</dd></div><div><dt>On time</dt><dd>' + pct(rt.ot) + '</dd></div><div><dt>What this covers</dt><dd>' + nf(rt.arr) + '<small>arrivals over ' + rt.nDays + (rt.fullDays ? ' full' : '') + (rt.nDays === 1 ? ' day' : ' days') + '</small></dd></div></dl>' +
       '<h3>Lateness by hour</h3><p class="sub">Average minutes late for each hour of the day, over the ' + nDays + (nDays === 1 ? ' complete day' : ' complete days') + ' collected. Hours with fewer than ' + MIN_HOUR_ARR + ' arrivals are drawn dashed and left out of best and worst.</p>' +
       '<div class="hchart"><ol class="strip" role="img" aria-label="' + esc(ok.length > 1 ? 'Lateness by hour for route ' + rt.num + '. Worst hour ' + h12(worst) + ', ' + fmt1(hrs[worst].avg_min_late) + ' minutes late. Best hour ' + h12(best) + ', ' + fmt1(hrs[best].avg_min_late) + ' minutes late.' : 'Lateness by hour for route ' + rt.num) + '">' + bars + '</ol>' +
       '<ol class="hours" aria-hidden="true">' + ticks + '</ol></div>' +
       '<div class="hl">' + hl + '</div>' +
-      (ok.length > 1 ? '<p class="fine">The worst and best hours have a heavy outline.</p>' : '') +
       '<div class="days"><table><caption>Day by day</caption><thead><tr><th scope="col">Day</th><th scope="col">Arrivals</th><th scope="col">Average delay</th><th scope="col">On time</th></tr></thead><tbody>' + rows + '</tbody></table>' +
       (anyPartial ? '<p class="fine">Partial days were not collected for the whole day, so they are left out of the averages above.</p>' : '') + '</div>' +
       '</div>' + rateHtml() + ridersHtml() + tail + '<div class="a-body">' + worstHtml + '</div>' + pipe;
@@ -1448,17 +1445,17 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
       if (five.length) picks = '<div class="picks"><p>Or start with the five latest:</p><ul>' + five.map(function (r) { return '<li><button type="button" data-rpick="' + esc(r.route_short_name) + '" aria-label="Route ' + esc(r.route_short_name) + '"><span class="pn">' + esc(r.route_short_name) + '</span></button></li>'; }).join("") + '</ul></div>';
     }
     return '<section class="sec rate" id="rate" aria-labelledby="rate-h"><div class="sec-in rate-grid">' +
-      '<div class="rate-pick"><h3 id="rate-h">Rate your route</h3><p class="sub">The numbers say one thing. What do you say? Anonymous, no sign-up.</p>' +
-      '<form class="rfind" id="rfind" role="search" autocomplete="off"><label for="rq">Route number or name</label>' +
+      '<div class="rate-pick"><h3 id="rate-h" tabindex="-1">Rate your route</h3><p class="sub">The numbers say one thing. What do you say? Anonymous, no sign-up.</p>' +
+      '<form class="rfind" id="rfind" role="search" autocomplete="off"><label class="sr-only" for="rq">Route number or name</label>' +
       '<input id="rq" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="rlist" placeholder="Route number or name" spellcheck="false" enterkeyhint="go">' +
       '<ul class="rlist" id="rlist" role="listbox" aria-label="Matching routes" hidden></ul><p class="sr-only" id="rstatus" role="status" aria-live="polite"></p></form>' + picks + '</div>' +
       '<div class="rate-stage"><div id="rstage"></div></div>' +
-      '<div class="rate-votes" id="rvbox"><h4 id="rvh" tabindex="-1">Your votes and comments</h4><div id="rvotes"></div></div></div></section>';
+      '<div class="rate-votes" id="rvbox" hidden><h4 id="rvh" tabindex="-1">Your votes and comments</h4><div id="rvotes"></div></div></div></section>';
   }
   // What riders voted worst, set beside what the data says. Filled in by paintCommunity().
   function ridersHtml() {
     return '<section class="sec pv-sec" id="ridersw"><div class="sec-in"><h3>The people\'s vote</h3><p class="sub">The routes riders dislike most, and what they say about them.</p>' +
-      '<div class="pv-h" aria-hidden="true"><h4>Most disliked routes</h4></div><div id="riders"></div></div></section>';
+      '<div id="riders"></div></div></section>';
   }
   function paintCommunity() {
     var tot = api.totals;
@@ -1626,8 +1623,8 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
       '<div class="r-vote" role="group" aria-label="Your vote on route ' + esc(rt.num) + '"><button type="button" class="thumb up" data-vote="up" aria-pressed="false">' + UP + '<span>Like</span></button><button type="button" class="thumb down" data-vote="down" aria-pressed="false">' + DOWN + '<span>Dislike</span></button></div>' +
       '<p class="r-tot" id="rtot"></p><p class="r-msg" id="rvmsg" role="alert"></p>' +
       '<p class="r-verdict" id="rverdict" role="status"></p>' +
-      '<dl class="r-facts"><div><dt>Average delay</dt><dd>' + fmt1(rt.late) + ' min</dd></div><div><dt>On time</dt><dd>' + pct(rt.ot) + '<small>of ' + nf(rt.arr) + ' arrivals</small></dd></div>' +
-      '<div><dt>Rank by lateness</dt><dd>' + (rt.rank ? '#' + rt.rank + '<small>latest of ' + state.ranked.length + ' routes with enough trips to rank</small>' : 'None<small>Fewer than ' + MIN_RANK_ARR + ' arrivals.</small>') + '</dd></div></dl>' +
+      (rt === state.sel ? '' : '<dl class="r-facts"><div><dt>Average delay</dt><dd>' + fmt1(rt.late) + ' min</dd></div><div><dt>On time</dt><dd>' + pct(rt.ot) + '<small>of ' + nf(rt.arr) + ' arrivals</small></dd></div>' +
+      '<div><dt>Rank by lateness</dt><dd>' + (rt.rank ? '#' + rt.rank + '<small>latest of ' + state.ranked.length + ' routes with enough trips to rank</small>' : 'None<small>Fewer than ' + MIN_RANK_ARR + ' arrivals.</small>') + '</dd></div></dl>') +   // the first screen already shows these for the picked route
       '<p class="r-share"><button type="button" data-share="' + esc(rt.num) + '">Share route ' + esc(rt.num) + '</button><span id="rshared" role="status"></span></p>' +
       '<div class="r-talk"><h4 id="rch" tabindex="-1">Comments on route ' + esc(rt.num) + '</h4>' +
       '<form class="r-form" id="rform" novalidate><label for="rbody">Say something about route ' + esc(rt.num) + '</label>' +
@@ -1645,7 +1642,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     wrap.hidden = api.ok === false; if (api.ok === false) return;
     var seen = {}, keys = Object.keys(api.mine).concat(Object.keys(myc)).filter(function (k) { if (seen[k] || !state.byNum[k]) return false; seen[k] = true; return true; })
       .sort(function (a, b) { return (parseInt(a, 10) || 1e6) - (parseInt(b, 10) || 1e6) || (a < b ? -1 : 1); });
-    if (!keys.length) { box.innerHTML = '<p class="v-none">Nothing yet. Pick a route, tap a thumb or leave a comment.</p>'; return; }
+    wrap.hidden = !keys.length; if (!keys.length) { box.innerHTML = ""; return; }   // nothing yet: no empty box
     box.innerHTML = '<ul class="vlist">' + keys.map(function (k) {
       var rt = state.byNum[k], v = api.mine[k] || 0, word = v > 0 ? "Liked" : v < 0 ? "Disliked" : "Commented on", cs = myc[k] || [], open = !!vopen[k] && cs.length;
       return '<li class="vrow"><button type="button" class="vpick" data-rpick="' + esc(k) + '"' + (cs.length ? ' aria-expanded="' + (open ? "true" : "false") + '"' : '') + '>' + (v > 0 ? UP : v < 0 ? DOWN : '<span class="vgap"></span>') + '<span class="sr-only">' + word + ' route </span><span class="vn">' + esc(k) + '</span><span class="vt">' + esc(nice(rt)) + '</span></button>' +
@@ -1821,7 +1818,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
       }
       else if (b.hasAttribute("data-vremove")) {
         k = b.getAttribute("data-vremove"); rt = state.byNum[k];
-        if (rt && api.mine[k]) { setVote(rt, api.mine[k]); $("rvh").focus({ preventScroll: true }); }
+        if (rt && api.mine[k]) { setVote(rt, api.mine[k]); $($("rvbox").hidden ? "rate-h" : "rvh").focus({ preventScroll: true }); }
       }
       else if (b.hasAttribute("data-more")) { rt = state.byNum[b.getAttribute("data-more")]; if (rt) loadRouteComments(rt, true); }
       else if (b.hasAttribute("data-del")) deleteComment(b.getAttribute("data-del"));
@@ -1961,7 +1958,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
       Array.prototype.forEach.call(c.querySelectorAll(".strip li"), function (li, i) { li.style.setProperty("--i", i); });
       c.classList.add("rev"); items.push([c, c, "in", 0.4]);
     });
-    var pv = $("ridersw"); if (pv) { pv.classList.add("rev"); items.push([pv.querySelector(".pv-h"), pv, "in", 0.6]); }
+    var pv = $("ridersw"); if (pv) { pv.classList.add("rev"); items.push([pv.querySelector("h3"), pv, "in", 0.6]); }
     var how = $("how"), pipe = how && how.querySelector(".pipe");
     if (pipe) { Array.prototype.forEach.call(pipe.children, function (li, i) { li.style.setProperty("--i", i); }); how.classList.add("rev"); items.push([pipe, how, "in", 0.2]); }
     var meter = document.querySelector("#analysis .a-meter"); if (meter) { meter.classList.add("rev"); items.push([meter, meter, "in", 0.6]); }
@@ -2050,7 +2047,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
       if (!b) return;
       if (b.hasAttribute("data-route")) { var rt = state.byNum[b.getAttribute("data-route")]; if (rt) { pickRoute(rt); window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" }); } return; }
       var k = b.getAttribute("data-act");
-      if (k === "map") backToMap(false); else if (k === "search") backToMap(true); else if (k === "clear") clearRoute(b.closest("#acts") !== null); else if (k === "breakdown") toBreakdown();
+      if (k === "search") backToMap(true); else if (k === "clear") clearRoute(b.closest("#acts") !== null); else if (k === "breakdown") toBreakdown();
     });
     var tip = $("tip");
     function where(e) { var r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
@@ -2168,7 +2165,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     state.summary = s; state.hs = res[1];
     build(res[2], s, res[3]);
     renderFirst();
-    $("note").innerHTML = "Route lines are OC Transpo's real route shapes. Bus positions along them are illustrative until GPS pings are published. Lateness numbers are real. Hourly numbers, including the replay, are averaged over the " + state.days + (state.days === 1 ? " complete day" : " complete days") + " collected so far. Our collector was up " + (s.meta.uptime_pct * 100).toFixed(1) + "% of the time." + (state.noShape ? " " + state.noShape + (state.noShape === 1 ? " route has" : " routes have") + " lateness data but no shape, so it is left off the map." : "");
+    $("note").innerHTML = "Route lines are OC Transpo's real route shapes. Bus positions along them are illustrative until GPS pings are published. Lateness numbers are real. Hourly numbers, including the replay, are averaged over the " + state.days + (state.days === 1 ? " complete day" : " complete days") + " collected so far." + (state.noShape ? " " + state.noShape + (state.noShape === 1 ? " route has" : " routes have") + " lateness data but no shape, so it is left off the map." : "");
     var rush = pickRushHour();
     state.t = rush * 60;
     setPlaying(!reduce);
