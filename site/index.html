@@ -80,6 +80,11 @@ canvas:focus-visible { outline: 3px solid var(--amber); outline-offset: -3px; }
 .legend span { display: inline-flex; align-items: center; gap: .4rem; white-space: nowrap; }
 .legend i { width: .6rem; height: .6rem; border-radius: 50%; display: inline-block; }
 .legend a { color: #d4d4d4; text-underline-offset: 3px; }
+/* narrower wide screens: stack the legend so it stays clear of the text block */
+@media (min-width: 701px) and (max-width: 1100px) {
+  .legend { flex-direction: column; align-items: flex-start; gap: .1rem; }
+  .msws { bottom: calc(var(--ctl) + 6rem); }
+}
 
 .controls { position: absolute; z-index: 5; left: 0; right: 0; bottom: 0; height: var(--ctl); display: flex; align-items: center; gap: 1rem; padding: 0 var(--edge); background: rgba(21,21,21,.92); border-top: 1px solid #2c2c2c; }
 .controls button { color: var(--dark); background: var(--amber); border: 0; border-radius: 4px; font-weight: 700; min-width: 5rem; min-height: 2.75rem; padding: 0 1rem; cursor: pointer; }
@@ -120,9 +125,11 @@ canvas:focus-visible { outline: 3px solid var(--amber); outline-offset: -3px; }
   .controls { gap: .6rem; }
   .controls button { min-width: 4.4rem; padding: 0 .6rem; }
   .controls .time { min-width: 5.1rem; font-size: 1.1rem; }
-  .legend a { display: none; }
   .zoom { top: 5rem; }
-  .legend { top: 3.25rem; bottom: auto; left: var(--edge); right: auto; gap: .8rem; font-size: .75rem; }
+  .legend { top: 3.25rem; bottom: auto; left: var(--edge); right: var(--edge); flex-wrap: wrap; gap: 0 .6rem; font-size: .75rem; }
+  .legend a { flex-basis: 100%; }
+  .mfilt { top: 6rem; }
+  .msws { top: 9rem; }
   .figblock { left: 0; right: 0; padding: 1.75rem var(--edge) .9rem; }
   .figblock::before { inset: 0; background: linear-gradient(to top, rgba(21,21,21,.92), rgba(21,21,21,.82) 70%, rgba(21,21,21,0)); -webkit-mask-image: none; mask-image: none; }
   .fig { font-size: clamp(4.5rem, 24vw, 6.5rem); }
@@ -420,6 +427,9 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
 /* votes and comments */
 .rate { --rerr: #ff8a73; }
 @media (prefers-color-scheme: dark) { .rate { --rerr: #b3261e; } }
+.adm { grid-column: 1 / -1; font-size: .9375rem; font-variant-numeric: tabular-nums; }
+.adm ul { list-style: none; margin: .4rem 0; padding: 0; max-height: 10rem; overflow-y: auto; }
+.adm button { min-height: 2.5rem; padding: 0; background: none; border: 0; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 .r-tot { margin-top: .9rem; font-size: 1.125rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .r-msg, .r-cerr { min-height: 1.5em; margin-top: .4rem; color: var(--rerr); font-size: .9375rem; }
 .r-msg:empty { min-height: 0; margin: 0; }
@@ -524,7 +534,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
   </header>
 
   <div class="figblock" id="figblock">
-    <h1 class="fig" id="fig"><span class="num" id="bignum">4.4</span><span class="unit">min late</span></h1>
+    <h1 class="fig" id="fig"><span class="num" id="bignum">&ndash;</span><span class="unit">min late</span></h1>
     <p class="line" id="line">Loading the latest day.</p>
     <form class="find" id="find" role="search" autocomplete="off">
       <label for="q">Find your route</label>
@@ -561,7 +571,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
       <span><i style="background:#e8e8e8"></i>Under 2 min late</span>
       <span><i style="background:#ffb81c"></i>2 to 5 min</span>
       <span><i style="background:#ff5a3c"></i>Over 5 min</span>
-      <a href="#about" tabindex="-1">About this map</a>
+      <a href="#about" tabindex="-1">Dot positions are illustrative</a>
     </div>
     <div class="zoom" id="zoom" role="group" aria-label="Map zoom">
       <button type="button" id="zin" aria-label="Zoom in">+</button>
@@ -584,9 +594,9 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
   <div class="foot-inner">
     <h2>How we measure</h2>
     <p id="note"></p>
+    <p>Not affiliated with the City of Ottawa or OC Transpo. Uses OC Transpo open data under the City of Ottawa Open Data licence. Nothing here is an official statistic.</p>
     <div class="links">
       <a href="/how-we-measure.html">How we measure, in detail</a>
-      <a href="/findings/">Findings</a>
       <a href="https://github.com/jesthanpham/noseetranspo" target="_blank" rel="noopener">GitHub</a>
     </div>
   </div>
@@ -1062,10 +1072,11 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
   // ---- route selection and the analysis ----
   function scrollToEl(el) { el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" }); }
   // The big figure counts from what it shows now to the new value (from 0.0 on first load).
-  var bigAnim = 0, bigNow = 0;
+  var bigAnim = 0, bigNow = 0, bigTimer = 0;
   function setBig(v) {
     var el = $("bignum");
     if (bigAnim) cancelAnimationFrame(bigAnim);
+    clearTimeout(bigTimer);
     if (reduce || !window.requestAnimationFrame || typeof v !== "number") { bigNow = v; el.textContent = fmt1(v); return; }
     var from = bigNow, t0 = null, dur = 800;
     function step(ts) {
@@ -1075,6 +1086,8 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
       if (k < 1) bigAnim = requestAnimationFrame(step); else { bigAnim = 0; bigNow = v; el.textContent = fmt1(v); }
     }
     bigAnim = requestAnimationFrame(step);
+    // If the browser is not drawing frames (a background tab), the count-up would stall on a wrong number. Land on the real one.
+    bigTimer = setTimeout(function () { if (bigAnim) cancelAnimationFrame(bigAnim); bigAnim = 0; bigNow = v; el.textContent = fmt1(v); }, dur + 400);
   }
   // First-screen text: the city, or the picked route, in the same big figure.
   function renderFirst() {
@@ -1328,9 +1341,57 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
 
   function loadVotes() {
     return call("GET", "/api/votes?voter=" + encodeURIComponent(voter())).then(function (d) {
-      api.ok = true; api.totals = d.routes || {}; api.mine = d.mine || {};
+      api.ok = true; api.got = true; api.totals = d.routes || {}; api.mine = d.mine || {};
     }, function (e) { api.ok = e.down ? false : true; });
   }
+
+  // ---- visitors: one anonymous ping per page load, and the totals for admin mode ----
+  function sendVisit() {
+    if (navigator.webdriver) return;
+    function quiet() {}   // the answer is an empty 204, which call() treats as a failure; nothing depends on it
+    try { call("POST", "/api/visit", { voter: voter() }).then(quiet, quiet); } catch (e) {}
+  }
+  var visits = { data: null, err: "", busy: false };
+  function paintAdmin() {
+    var old = $("adm"), host = document.querySelector("#rate .sec-in");
+    if (!isAdmin() || !host) { if (old) old.parentNode.removeChild(old); return; }
+    var box = old;
+    if (!box) { box = document.createElement("div"); box.id = "adm"; box.className = "adm"; host.insertBefore(box, host.firstChild); }
+    var d = visits.data, html = '<h4>Users</h4>';
+    if (d) {
+      var u = d.users;
+      if (u) {
+        html += '<p><strong>Users so far: ' + esc(nf(u.total)) + '</strong></p>' +
+          '<p>Visited: ' + esc(nf(u.visited)) + '. Voted: ' + esc(nf(u.voted)) + '. Commented: ' + esc(nf(u.commented)) + '.</p>' +
+          '<p><small>Each browser counts once, even if it visited, voted and commented.</small></p>';
+      }
+      html += '<p>Visitors today: ' + esc(nf(d.today)) + '. Last 7 days: ' + esc(nf(d.last7)) + '. Last 30 days: ' + esc(nf(d.last30)) + '. All time: ' + esc(nf(d.all_time)) + '.</p>' +
+        '<ul>' + d.days.map(function (x) { return '<li>' + esc(x.day) + ': ' + esc(nf(x.visitors)) + '</li>'; }).join("") + '</ul>';
+    }
+    if (visits.err) html += '<p role="status">' + esc(visits.err) + '</p>';
+    html += '<button type="button" id="adm-go"' + (visits.busy ? ' disabled' : '') + '>' + (visits.busy ? "Loading" : d ? "Refresh" : "Show users") + '</button>';
+    box.innerHTML = html;
+    $("adm-go").addEventListener("click", askVisits);
+  }
+  function askVisits() {
+    if (!adminTok) { var tok = window.prompt("Admin token"); if (!tok || !tok.trim()) return; adminTok = tok.trim(); }
+    loadVisits();
+  }
+  function loadVisits() {
+    if (visits.busy || !adminTok || !isAdmin()) return;
+    visits.busy = true; visits.err = ""; paintAdmin();
+    call("GET", "/api/stats", null, { Authorization: "Bearer " + adminTok }).then(function (d) {
+      visits.busy = false;
+      if (d.days && d.days.map) visits.data = d; else visits.err = "Could not load visitor numbers.";
+      paintAdmin();
+    }, function (e) {
+      visits.busy = false;
+      if (e.status === 401) { adminTok = null; visits.data = null; }
+      visits.err = "Could not load visitor numbers. " + errMsg(e);
+      paintAdmin();
+    });
+  }
+  window.addEventListener("hashchange", paintAdmin);
 
   // ---- rate your route ----
   function nice(rt) { return plain(rt).replace(/ <> /g, " to "); }
@@ -1368,7 +1429,10 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     wrap.hidden = api.ok === false; if (api.ok === false) return;
     var rows = Object.keys(tot).filter(function (k) { return state.byNum[k] && tot[k].down > 0; })
       .sort(function (a, b) { return tot[b].down - tot[a].down || tot[a].up - tot[b].up || (parseInt(a, 10) || 1e6) - (parseInt(b, 10) || 1e6); }).slice(0, 5);
-    if (!rows.length) { box.innerHTML = '<p class="fine">No dislikes yet. Rate a route above and it shows up here.</p>'; return; }
+    if (!rows.length) {
+      box.innerHTML = '<p class="fine">' + (api.got ? "No dislikes yet. Rate a route above and it shows up here." : api.ok === null ? "Loading votes." : "Could not load the votes. Reload to try again.") + '</p>';
+      return;
+    }
     box.innerHTML = '<ol class="rw">' + rows.map(function (k) {
       var rt = state.byNum[k], t = tot[k];
       var votes = t.down + (t.down === 1 ? " dislike" : " dislikes") + ", " + t.up + (t.up === 1 ? " like" : " likes");
@@ -1615,7 +1679,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
   });
   function deleteComment(id) {
     var tok = adminTok;
-    if (!tok) { tok = window.prompt("Admin token"); if (!tok || !tok.trim()) return; tok = adminTok = tok.trim(); }
+    if (!tok) { tok = window.prompt("Admin token"); if (!tok || !tok.trim()) return; tok = adminTok = tok.trim(); loadVisits(); }
     call("DELETE", "/api/comments/" + encodeURIComponent(id), null, { Authorization: "Bearer " + tok }).then(function () {
       dropComment(id); cmsg("Deleted.", true);
     }, function (e) {
@@ -1642,7 +1706,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     var rin = $("rq"), rl = $("rlist"), rs = $("rstatus"), ritems = [], ract = -1;
     if (state.sel) state.rateRt = state.sel;
     if (state.rateRt) rin.value = rateLabel(state.rateRt);
-    renderStage(); renderVotes();
+    renderStage(); renderVotes(); paintAdmin();
     function rclose() { rl.hidden = true; rin.setAttribute("aria-expanded", "false"); rin.removeAttribute("aria-activedescendant"); ract = -1; }
     function ractive(i) {
       ract = i;
@@ -2052,6 +2116,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     renderAnalysis(null);
     resize(); readout(true);
     startApi();
+    sendVisit();
     openFromLink();
     requestAnimationFrame(frame);
   }).catch(function (err) {
