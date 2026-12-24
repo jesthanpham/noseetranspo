@@ -476,9 +476,6 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
 .r-cerr.ok { color: inherit; }
 .r-offline { margin-top: 1.5rem; max-width: 36ch; font-size: 1.125rem; line-height: 1.35; }
 .r-talk { margin-top: 2.25rem; }
-.r-talk.own { margin-top: 0; }
-.r-verdict:empty { display: none; }
-.r-verdict:not(:empty) + .r-talk.own { margin-top: 1rem; }
 .r-talk h4 { margin-bottom: .75rem; }
 .r-form textarea { display: block; width: 100%; min-height: 6.5rem; resize: vertical; font: inherit; font-size: 1.0625rem; line-height: 1.4; color: #151515; background: #fff; border: 1px solid #767676; border-radius: 4px; padding: .7rem 1rem; color-scheme: light; }
 .r-formrow { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-top: .6rem; }
@@ -1221,15 +1218,6 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     $("status").textContent = "Route cleared.";
   }
   function toBreakdown() { scrollToEl($("analysis")); var h = $("a-title"); if (h) h.focus({ preventScroll: true }); }
-  // "Rate your route" with a route picked: its Like and Dislike buttons are on the first screen.
-  function toVote() {
-    backToMap(false);
-    setTimeout(function () {
-      var b = document.querySelector("#hv-b button"); if (!b) return;
-      b.focus({ preventScroll: true });
-      if (!reduce && $("hv-b").animate) $("hv-b").animate([{ transform: "scale(1)" }, { transform: "scale(1.05)" }, { transform: "scale(1)" }], { duration: 360, easing: "ease-out" });
-    }, reduce || window.scrollY < 50 ? 0 : 450);
-  }
   function backToMap(focusSearch) {
     window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
     if (focusSearch) setTimeout(function () { $("q").focus({ preventScroll: true }); $("q").select(); }, reduce ? 0 : 450);
@@ -1346,7 +1334,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
       return '<tr><td>' + esc(dayName(d.service_date)) + (d.complete ? "" : '<span class="part">partial day</span>') + '</td><td>' + nf(d.arrivals) + '</td><td>' + fmt1(d.avg_min_late) + ' min</td><td>' + pct(d.pct_on_time) + '</td></tr>';
     }).join("");
     html = '<div class="a-band"><div class="a-inner">' +
-      '<div class="a-actions"><button type="button" data-act="search">Pick another route</button><button type="button" data-share="' + esc(rt.num) + '">Share this route</button></div>' +
+      '<div class="a-actions"><button type="button" data-act="search">Pick another route</button></div>' +
       '<div class="a-top"><div class="a-num">' + esc(rt.num) + '</div><div><h2 id="a-title" tabindex="-1">' + esc(plain(rt)) + '</h2><p class="a-rank">' + esc(rankTxt) + '</p></div></div>' +
       '</div></div><div class="a-body">' +
       '<h3>Lateness by hour</h3><p class="sub">Average minutes late for each hour of the day, over the ' + nDays + (nDays === 1 ? ' complete day' : ' complete days') + ' collected. Hours with fewer than ' + MIN_HOUR_ARR + ' arrivals are drawn dashed and left out of best and worst.</p>' +
@@ -1468,7 +1456,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
       if (five.length) picks = '<div class="picks"><p>Or start with the five latest:</p><ul>' + five.map(function (r) { return '<li><button type="button" data-rpick="' + esc(r.route_short_name) + '" aria-label="Route ' + esc(r.route_short_name) + '"><span class="pn">' + esc(r.route_short_name) + '</span></button></li>'; }).join("") + '</ul></div>';
     }
     return '<section class="sec rate" id="rate" aria-labelledby="rate-h"><div class="sec-in rate-grid">' +
-      '<div class="rate-pick"><h3 id="rate-h" tabindex="-1">Rate your route</h3><p class="sub" id="rate-sub">The numbers say one thing. What do you say? Anonymous, no sign-up.</p>' +
+      '<div class="rate-pick"><h3 id="rate-h" tabindex="-1">Rate your route</h3><p class="sub">The numbers say one thing. What do you say? Anonymous, no sign-up.</p>' +
       '<form class="rfind" id="rfind" role="search" autocomplete="off"><label class="sr-only" for="rq">Route number or name</label>' +
       '<input id="rq" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="rlist" placeholder="Route number or name" spellcheck="false" enterkeyhint="go">' +
       '<ul class="rlist" id="rlist" role="listbox" aria-label="Matching routes" hidden></ul><p class="sr-only" id="rstatus" role="status" aria-live="polite"></p></form>' + picks + '</div>' +
@@ -1608,7 +1596,6 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     if (!rt || !vp) return;
     var v = api.mine[rt.num] || 0;
     var u = document.querySelector("#rstage [data-vote=up]"), d = document.querySelector("#rstage [data-vote=down]");
-    if (!u) { vp.textContent = v ? verdict(rt, v) : ""; return; }   // picked route: the buttons are on the first screen
     u.setAttribute("aria-pressed", v > 0 ? "true" : "false"); d.setAttribute("aria-pressed", v < 0 ? "true" : "false");
     vp.textContent = verdict(rt, v);
     $("rtot").textContent = totalsText(rt.num);
@@ -1635,37 +1622,25 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
       paintVote(); renderVotes(); vmsg("Your vote was not saved. " + errMsg(e));
     });
   }
-  function talkHtml(rt, own) {
-    return '<div class="r-talk' + (own ? ' own' : '') + '"><h4 id="rch" tabindex="-1"' + (own ? ' class="sr-only"' : '') + '>Comments on route ' + esc(rt.num) + '</h4>' +
-      '<form class="r-form" id="rform" novalidate><label class="sr-only" for="rbody">Say something about route ' + esc(rt.num) + '</label>' +
-      '<textarea id="rbody" rows="3" autocomplete="off" aria-describedby="rcount rrule" placeholder="' + esc(prompt(rt)) + '"></textarea>' +
-      '<div class="r-formrow"><button type="submit" class="r-post" id="rpost">Post</button><p class="r-rule" id="rrule">Anonymous. No links. Be decent.</p><span class="r-count" id="rcount">0 / ' + MAXC + '</span></div>' +
-      '<p class="r-cerr" id="rcmsg" role="status"></p></form>' +
-      '<div id="rcl"></div></div>';
-  }
-  function rateHead() {
-    var rt = state.rateRt, own = !!rt && rt === state.sel && api.ok !== false, rin = $("rq");
-    $("rate-h").textContent = own ? "Comments on route " + rt.num : "Rate your route";
-    $("rate-sub").textContent = own ? "Rode it lately? Say how it went." : "The numbers say one thing. What do you say? Anonymous, no sign-up.";
-    rin.placeholder = own ? "Rate another route" : "Route number or name";
-    rin.value = !rt || own || state.rateEx ? "" : rateLabel(rt);
-  }
   function renderStage() {
     var rt = state.rateRt, st = $("rstage"); if (!st) return;
-    rateHead();
     if (api.ok === false) {
       st.innerHTML = (rt ? '<div class="r-id"><span class="r-num">' + esc(rt.num) + '</span><span class="r-name">' + esc(plain(rt)) + '</span></div>' : "") + '<p class="r-offline">' + esc(OFFLINE) + '</p>';
       return;
     }
     if (!rt) { st.innerHTML = '<p class="r-empty">Pick a route and it shows up here.</p>'; return; }
-    var own = rt === state.sel;   // the first screen already has this route's name, votes and numbers, so only its comments go here
-    st.innerHTML = own ? '<p class="r-shared" id="rshared" role="status"></p><p class="r-msg" id="rvmsg" role="alert"></p><p class="r-verdict" id="rverdict" role="status"></p>' + talkHtml(rt, true) :
-      '<div class="r-id"><span class="r-num">' + esc(rt.num) + '</span><div class="r-nm"><span class="r-name">' + esc(plain(rt)) + '</span><button type="button" class="r-share" data-share="' + esc(rt.num) + '">Share this route</button></div></div><p class="r-shared" id="rshared" role="status"></p>' +
+    st.innerHTML = '<div class="r-id"><span class="r-num">' + esc(rt.num) + '</span><div class="r-nm"><span class="r-name">' + esc(plain(rt)) + '</span><button type="button" class="r-share" data-share="' + esc(rt.num) + '">Share this route</button></div></div><p class="r-shared" id="rshared" role="status"></p>' +
       '<div class="r-vote" role="group" aria-label="Your vote on route ' + esc(rt.num) + '"><button type="button" class="thumb up" data-vote="up" aria-pressed="false">' + UP + '<span>Like</span></button><button type="button" class="thumb down" data-vote="down" aria-pressed="false">' + DOWN + '<span>Dislike</span></button></div>' +
       '<p class="r-tot" id="rtot"></p><p class="r-msg" id="rvmsg" role="alert"></p>' +
       '<p class="r-verdict" id="rverdict" role="status"></p>' +
-      '<dl class="r-facts"><div><dt>Average delay</dt><dd>' + fmt1(rt.late) + ' min</dd></div><div><dt>On time</dt><dd>' + pct(rt.ot) + '<small>of ' + nf(rt.arr) + ' arrivals</small></dd></div>' +
-      '<div><dt>Rank by lateness</dt><dd>' + (rt.rank ? '#' + rt.rank + '<small>of ' + state.ranked.length + ' routes</small>' : 'None<small>Fewer than ' + MIN_RANK_ARR + ' arrivals.</small>') + '</dd></div></dl>' + talkHtml(rt, false);
+      (rt === state.sel ? '' : '<dl class="r-facts"><div><dt>Average delay</dt><dd>' + fmt1(rt.late) + ' min</dd></div><div><dt>On time</dt><dd>' + pct(rt.ot) + '<small>of ' + nf(rt.arr) + ' arrivals</small></dd></div>' +
+      '<div><dt>Rank by lateness</dt><dd>' + (rt.rank ? '#' + rt.rank + '<small>of ' + state.ranked.length + ' routes</small>' : 'None<small>Fewer than ' + MIN_RANK_ARR + ' arrivals.</small>') + '</dd></div></dl>') +   // the first screen already shows these for the picked route
+      '<div class="r-talk"><h4 id="rch" tabindex="-1">Comments on route ' + esc(rt.num) + '</h4>' +
+      '<form class="r-form" id="rform" novalidate><label class="sr-only" for="rbody">Say something about route ' + esc(rt.num) + '</label>' +
+      '<textarea id="rbody" rows="3" autocomplete="off" aria-describedby="rcount rrule" placeholder="' + esc(prompt(rt)) + '"></textarea>' +
+      '<div class="r-formrow"><button type="submit" class="r-post" id="rpost">Post</button><p class="r-rule" id="rrule">Anonymous. No links. Be decent.</p><span class="r-count" id="rcount">0 / ' + MAXC + '</span></div>' +
+      '<p class="r-cerr" id="rcmsg" role="status"></p></form>' +
+      '<div id="rcl"></div></div>';
     paintVote();
     var ta = $("rbody"); ta.value = drafts[rt.num] || ""; countBody();
     paintComments(); loadRouteComments(rt, false);
@@ -1795,8 +1770,8 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
   function wireRate() {
     var sec = $("rate"); if (!sec) return;
     var rin = $("rq"), rl = $("rlist"), rs = $("rstatus"), ritems = [], ract = -1;
-    if (state.sel) { state.rateRt = state.sel; state.rateEx = false; }
-    else if (!state.rateRt && state.hs.length && window.matchMedia("(min-width: 901px)").matches) { state.rateRt = state.byNum[state.hs[0].route_short_name] || null; state.rateEx = !!state.rateRt; }   // an example to vote on instead of an empty side
+    if (state.sel) state.rateRt = state.sel;
+    if (state.rateRt) rin.value = rateLabel(state.rateRt);
     renderStage(); renderVotes(); paintAdmin();
     function rclose() { rl.hidden = true; rin.setAttribute("aria-expanded", "false"); rin.removeAttribute("aria-activedescendant"); ract = -1; }
     function ractive(i) {
@@ -1812,8 +1787,8 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
       rs.textContent = ritems.length ? ritems.length + (ritems.length === 1 ? " route found" : " routes found") + ". Use the arrow keys, then Enter." : "No routes found.";
     }
     function setRate(rt) {
-      state.rateRt = rt; state.rateEx = false; rclose(); renderStage();
-      rs.textContent = "Route " + rt.num + " picked." + (rt === state.sel ? "" : " Like and dislike buttons are below.");
+      state.rateRt = rt; rin.value = rateLabel(rt); rclose(); renderStage();
+      rs.textContent = "Route " + rt.num + " picked. Like and dislike buttons are below.";
     }
     state.setRate = setRate;
     $("rfind").addEventListener("submit", function (e) { e.preventDefault(); });
@@ -2072,7 +2047,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
       var a = e.target.closest && e.target.closest('a[href^="#"]');
       if (a) {
         var id = a.getAttribute("href").slice(1), t = id === "top" ? document.body : document.getElementById(id);
-        if (t) { e.preventDefault(); if (id === "top") backToMap(false); else if (id === "rate" && state.sel && api.ok === true) toVote(); else scrollToEl(t); }
+        if (t) { e.preventDefault(); if (id === "top") backToMap(false); else scrollToEl(t); }
         return;
       }
       var hb = e.target.closest && e.target.closest("[data-hour]");
