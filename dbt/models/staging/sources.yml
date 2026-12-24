@@ -20,5 +20,6 @@ sources:
       - name: static_routes
       - name: static_trips
       - name: static_stop_times
+      - name: static_stops
       - name: static_calendar
       - name: static_calendar_dates

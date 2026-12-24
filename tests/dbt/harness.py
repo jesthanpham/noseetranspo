@@ -43,7 +43,8 @@ STATIC_COLUMNS = {
     "static_versions": {"feed_version": STRING, "fetched_date": DATE},
     # GTFS files are loaded with every column as a string.
     "static_routes": dict.fromkeys(["feed_version", "route_id", "route_short_name", "route_type"], STRING),
-    "static_trips": dict.fromkeys(["feed_version", "trip_id", "route_id", "service_id"], STRING),
+    "static_trips": dict.fromkeys(["feed_version", "trip_id", "route_id", "service_id", "block_id"], STRING),
+    "static_stops": dict.fromkeys(["feed_version", "stop_id", "stop_lat", "stop_lon"], STRING),
     "static_stop_times": dict.fromkeys(
         ["feed_version", "trip_id", "stop_id", "stop_sequence", "arrival_time", "timepoint"], STRING
     ),
@@ -97,10 +98,11 @@ class Warehouse:
 
     # --- fixtures ---
 
-    def add_schedule(self, version, *, services, trips, exceptions=(), fetched=None, rail=()):
+    def add_schedule(self, version, *, services, trips, exceptions=(), fetched=None, rail=(), blocks=None):
         """services: {id: ("MTWTFSS" as 1/0, first day, last day)}; exceptions: (id, day, type);
         trips: {id: (service id, [arrival time per stop])}. Stops are s1, s2, ... on route 10.
-        Trips named in `rail` run on O-Train line 1 instead (route_type 0)."""
+        Trips named in `rail` run on O-Train line 1 instead (route_type 0). blocks: {trip: block id}.
+        The stops lie on a line heading north, 1 km apart."""
         fetched = fetched or datetime.strptime(version[:8], "%Y%m%d").date()
         v = {"feed_version": version}
         self.raw["static_versions"].append(v | {"fetched_date": fetched})
@@ -110,6 +112,10 @@ class Warehouse:
         if rail:
             self.raw["static_routes"].append(
                 v | {"route_id": "1-373", "route_short_name": "1", "route_type": "0"}
+            )
+        for n in range(1, 1 + max((len(times) for _, times in trips.values()), default=0)):
+            self.raw["static_stops"].append(
+                v | {"stop_id": f"s{n}", "stop_lat": str(45.3 + n * 0.009), "stop_lon": "-75.7"}
             )
         weekdays = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
         for service, (days, start, end) in services.items():
@@ -124,7 +130,11 @@ class Warehouse:
             )
         for trip, (service, times) in trips.items():
             route = "1-373" if trip in rail else "10-1"
-            self.raw["static_trips"].append(v | {"trip_id": trip, "route_id": route, "service_id": service})
+            self.raw["static_trips"].append(
+                v
+                | {"trip_id": trip, "route_id": route, "service_id": service}
+                | {"block_id": (blocks or {}).get(trip)}
+            )
             for n, arrival in enumerate(times, start=1):
                 self.raw["static_stop_times"].append(
                     v
@@ -157,6 +167,16 @@ class Warehouse:
             self.raw["arrivals"].append(
                 {"service_date": day, "trip_id": trip, "route_id": "10-1", "stop_id": f"s{n}"}
                 | {"stop_sequence": n, "arrived_at": at, "method": "interpolated"}
+            )
+
+    def drive(self, day, bus, label, start, minutes, stops):
+        """One ping a minute from a bus going steadily between two stops, signed on as trip `label`."""
+        first, last = stops
+        for m in range(minutes + 1):
+            at = first + (last - first) * m / minutes
+            self.raw["positions"].append(
+                {"service_date": day, "vehicle_id": bus, "trip_id": label}
+                | {"lat": 45.3 + at * 0.009, "lon": -75.7, "ts": ottawa(day, start) + timedelta(minutes=m)}
             )
 
     def status(self, day, trip, *, canceled):
