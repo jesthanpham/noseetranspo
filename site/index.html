@@ -379,6 +379,7 @@ th, td { white-space: nowrap; }
 .vrow button:hover { color: var(--amber); }
 @media (prefers-color-scheme: dark) { .vrow button:hover { color: inherit; text-decoration-color: var(--hot); } }
 #rstage { max-width: 36.25rem; scroll-margin-top: 1.5rem; }   /* 580px: buttons, stats, comment box and comments share one right edge */
+@media (min-width: 901px) { #rstage { max-width: none; } }   /* two columns: fill the column, so the right margin matches the left */
 .r-empty { color: var(--rq); font-size: 1.25rem; max-width: 22ch; padding-top: .5rem; }
 .r-id { display: flex; flex-wrap: wrap; align-items: baseline; align-items: last baseline; gap: .25rem 1.25rem; }
 .r-num { font-weight: 800; font-stretch: 62%; font-size: clamp(5rem, 13vw, 9.5rem); line-height: .85; letter-spacing: -.01em; margin-left: -.03em; font-variant-numeric: tabular-nums; }
