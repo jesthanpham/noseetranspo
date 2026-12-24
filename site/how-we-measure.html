@@ -4,64 +4,71 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>How we measure · NoSeeTranspo</title>
-  <meta name="theme-color" content="#ffb81c">
+  <meta name="description" content="How NoSeeTranspo works out arrival times, on time and minutes late for Ottawa's buses.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="NoSeeTranspo">
+  <meta property="og:title" content="How we measure">
+  <meta property="og:description" content="How NoSeeTranspo works out arrival times, on time and minutes late for Ottawa's buses.">
+  <meta property="og:image" content="https://noseetranspo.benzpham.com/assets/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#151515">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23ffb81c'/%3E%3Cpath d='M9 25V7h4.6l5.2 10.4V7H23v18h-4.6l-5.2-10.4V25z' fill='%23151515'/%3E%3C/svg%3E">
   <link rel="preload" href="/assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/style.css">
 </head>
 <body>
   <header class="top">
     <a class="name" href="/">NoSeeTranspo</a>
-    <nav aria-label="Main"><a href="/how-we-measure.html" aria-current="page">How we measure</a></nav>
+    <nav aria-label="Main"><a href="/">Back to the map</a></nav>
   </header>
 
   <main class="prose">
     <h1>How we measure</h1>
-    <p>The jokes are in the headlines. The numbers are measured.</p>
 
     <h2>Where the data comes from</h2>
     <p>Every minute, we save OC Transpo's public live feed of where each bus is. Once a day,
-      we compare where vehicles actually were with the published schedule.</p>
+      we compare where buses actually were with the published schedule.</p>
 
     <h2>On time</h2>
     <p>An arrival is <strong>on time</strong> if it's between 1 minute early and 5 minutes late.
       We only count <em>timepoint</em> stops, the stops the schedule gives exact times for, and not a trip's first or last stop.
-      Vehicles wait at the first one before leaving. Buses often drop out of the feed just before the last one,
-      especially late ones, so counting it would make buses look earlier than they are.</p>
+      Buses wait at the first one before leaving, and often drop out of the feed just before the last one,
+      especially when they're running late. Counting the last stop would make buses look earlier than they are.</p>
 
     <h2>Average minutes late</h2>
     <p>The average lateness across all timepoint arrivals. Early arrivals count as 0 minutes late,
-      so an early bus can't cancel out a late one. The numbers cover buses only: the live feed has had no O-Train positions since we started collecting, so there is nothing to time the trains with.</p>
+      so an early bus can't cancel out a late one. This only checks buses against the schedule. On a route that comes every few minutes, the gap between buses can matter more, and we don't measure that. The numbers cover buses only: the live feed has had no O-Train positions since we started collecting.</p>
 
     <h2>When a bus "arrived"</h2>
     <p>The feed tells us where each vehicle is every minute, but not which stop it is at. So we lay each
       position onto the trip's route line and measure how far along the route the vehicle is. A stop's arrival time
       is worked out from the last position before the stop and the first position at or after it, assuming steady
       speed in between. If those two positions are more than 3 minutes apart, or one is missing, that stop
-      gets no arrival. Accuracy depends on how often the feed updates: a vehicle that stopped between two
-      positions can be off by up to about a minute, and stops passed during a long gap are left out, not guessed.
-      Positions more than 100 m from the route are ignored, and so are small backward jumps. If a position lands well behind the one before it but fits the one before that, the earlier one was a one-off GPS jump ahead and is thrown away.
+      gets no arrival. If a bus stopped between two positions, its arrival time can be off by up to about a minute.</p>
+    <p>Positions more than 100 m from the route are ignored, and so are small backward jumps. If the GPS jumps ahead for a moment and then comes back, we throw the jump away.
       If two vehicles report the same trip, we follow each one separately and count the earliest arrival at each stop.</p>
 
-    <h2>Ghost buses</h2>
-    <p>A <strong>ghost bus</strong> is a scheduled trip with no vehicle positions at all that day, and that wasn't
-      announced as cancelled. A trip we saw but couldn't time at some stops is not a ghost.
-      Only bus trips are counted. Trains never appear in the live feed, so every train would look like a ghost.
-      It may have been a no-show, or it may have run with its tracker off.
-      Ghost buses are reported on their own and are not counted as on time or late.
-      Announced cancellations are counted separately.</p>
-    <p>If our data has a gap, a bus that ran during it can look like a ghost. So a trip we never saw only counts as a ghost
-      if no gap touched its scheduled time, or if we were still watching for at least 20 minutes of it.
-      Otherwise it goes under "can't tell". We tested this by hiding 50-minute stretches of data we did have:
-      with 20 minutes or more of watching, we missed about 1 in 750 buses that really ran.
-      If gaps hid more than 10% of the day's trips, or less than 80% of arrivals at timepoints or of the trips we saw
-      matched the schedule, we show the last day we could count instead.</p>
+    <h2 id="went-missing">Buses that went missing</h2>
+    <p>These are scheduled bus trips that no bus ran, as far as we can tell. There are two kinds:</p>
+    <p><strong>Cancelled:</strong> OC Transpo sent a cancellation notice, and no bus covered at least half of the trip's stops.
+      They often cancel a trip and then find a bus for it. Those trips count as "showed up".</p>
+    <p><strong>No trace:</strong> no notice and no GPS signal. We can't tell a bus that never came from one whose tracker was off for the whole trip,
+      so the real number could be lower.</p>
+    <p>Sometimes OC Transpo's feed lists a bus under the wrong trip, usually the one it just finished. So before we count a trip as either kind,
+      we check whether a bus drove it anyway. Each bus is planned to do a chain of trips, so we look at the buses from that trip's chain.
+      The label is wrong, so we ask for more proof here: one bus has to pass at least 80% of the stops, in the right direction, around the right time.</p>
+    <p>The total covers the last 7 full days, or as many as we have. Partial days are left out (see below), and so are trips we may have missed because of a gap in our data.</p>
 
     <h2>Missing data</h2>
-    <p>Sometimes our collector misses minutes. A day is marked <strong>incomplete</strong> if we missed
+    <p>A day is marked <strong>partial</strong> if we missed
       more than 30 minutes in total, or more than 10 minutes in a row during rush hour (7–9 a.m. or 3–6 p.m.).
       If the feed stops updating, or a saved file can't be read, those minutes count as missed too.
       If a daily run fails, the next one also loads whatever is missing from the last 3 days.
-      Incomplete days still show, with a note, but they're left out of weekly rankings.</p>
+      Partial days are left out of averages and rankings. Rankings cover the last 7 full days, or as many as we have so far. A route needs at least 200 arrivals on those days to be ranked.</p>
+
+    <h2>Votes and comments</h2>
+    <p>Votes and comments come from visitors and have no effect on the lateness numbers. Comments go up right away, after a filter for links, contact details and swearing.
+      If three different people report one, it's hidden. Spotted a wrong number? <a href="https://github.com/jesthanpham/noseetranspo/issues">Open an issue on GitHub</a>.</p>
 
     <h2>The fine print</h2>
     <p>This site is not affiliated with the City of Ottawa or OC Transpo. It uses OC Transpo's open data
@@ -70,8 +77,5 @@
       sign-up and no tracking cookie. Your IP address is not stored, only a scrambled version, used to stop abuse and to count visitors.</p>
   </main>
 
-  <footer>
-    <p>Updated daily.</p>
-  </footer>
 </body>
 </html>
