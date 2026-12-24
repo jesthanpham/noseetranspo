@@ -358,6 +358,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
 .picks .pn { display: flex; align-items: center; justify-content: center; min-width: 3.5rem; height: 2.75rem; padding: 0 .75rem; border: 1px solid #858585; border-radius: 4px; font-weight: 800; font-stretch: 70%; font-size: 1.5rem; line-height: 1; font-variant-numeric: tabular-nums; }
 @media (max-width: 480px) { .picks ul { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); } .picks .pn { width: 100%; min-width: 0; padding: 0; } }
 .picks button:hover .pn { border-color: currentColor; background: color-mix(in srgb, currentColor 14%, transparent); }
+.picks button[aria-pressed="true"] .pn { color: var(--ink); background: var(--ground); border-color: var(--ground); }   /* the route shown on the right */
 .vrow button:hover { color: var(--amber); }
 @media (prefers-color-scheme: dark) { .vrow button:hover { color: inherit; text-decoration-color: var(--hot); } }
 #rstage { max-width: 36.25rem; }   /* 580px: buttons, stats, comment box and comments share one right edge */
@@ -1624,6 +1625,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
   }
   function renderStage() {
     var rt = state.rateRt, st = $("rstage"); if (!st) return;
+    Array.prototype.forEach.call(document.querySelectorAll(".picks [data-rpick]"), function (b) { b.setAttribute("aria-pressed", rt && b.getAttribute("data-rpick") === rt.num ? "true" : "false"); });
     if (api.ok === false) {
       st.innerHTML = (rt ? '<div class="r-id"><span class="r-num">' + esc(rt.num) + '</span><span class="r-name">' + esc(plain(rt)) + '</span></div>' : "") + '<p class="r-offline">' + esc(OFFLINE) + '</p>';
       return;
