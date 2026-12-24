@@ -112,8 +112,7 @@ canvas:focus-visible { outline: 3px solid var(--amber); outline-offset: -3px; }
 .hv-b button:hover { border-color: #f4f4f4; background: #2c2c2c; }
 .hv-b button[aria-pressed="true"] { color: #151515; background: var(--amber); border-color: var(--amber); }
 .hv-b button[aria-pressed="true"] svg { fill: #151515; }
-.hv-t { margin-top: .4rem; font-size: .9375rem; color: #d4d4d4; }
-.hv-e { font-size: .9375rem; color: #ff8a73; }
+.hv-e { margin-top: .4rem; font-size: .9375rem; color: #ff8a73; }
 .hv-e:empty { display: none; }
 .picked .ratebtn { display: none; }
 .picked .find input { height: 2.75rem; font-size: 1rem; }
@@ -570,7 +569,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     <div class="hv" id="hv" hidden>
       <p class="hv-q" id="hv-q"></p>
       <div class="hv-b" id="hv-b" role="group" aria-labelledby="hv-q"><button type="button" data-hv="1" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg>Like</button><button type="button" class="down" data-hv="-1" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg>Dislike</button></div>
-      <p class="hv-t" id="hv-t" role="status"></p>
+      <p class="sr-only" id="hv-t" role="status"></p>
       <p class="hv-e" id="hv-e" role="alert"></p>
     </div>
     <div class="go">
@@ -1573,7 +1572,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     var m = api.mine[rt.num] || 0;
     $("hv-q").textContent = "Ride the " + rt.num + "? Rate it.";
     Array.prototype.forEach.call(document.querySelectorAll("[data-hv]"), function (b) { b.setAttribute("aria-pressed", +b.getAttribute("data-hv") === m ? "true" : "false"); });
-    $("hv-t").textContent = (m ? "Your vote is in. " : "") + totalsText(rt.num);
+    $("hv-t").textContent = m ? "Your vote is in." : "";   // screen readers only; the amber button shows it
   }
   document.addEventListener("click", function (e) {
     var b = e.target.closest && e.target.closest("[data-hv]");
