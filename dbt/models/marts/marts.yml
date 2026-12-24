@@ -33,6 +33,9 @@ models:
       - name: service_date
         data_tests: [unique, not_null]
   - name: ghost_trips_daily
+    description: >
+      Scheduled bus trips per day that no bus ran, split into cancelled (canceled_trips), no trace
+      (ghost_trips) and can't tell because of a collector gap (unknown_trips).
     columns:
       - name: service_date
         data_tests: [unique, not_null]
