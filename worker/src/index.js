@@ -1,9 +1,10 @@
-// NoSeeTranspo prototype API: votes and comments. Plain Worker, D1 (SQLite), no framework.
+// NoSeeTranspo prototype API: votes, comments and a private visitor count. Plain Worker, D1 (SQLite), no framework.
 // Same-origin only: no CORS headers are sent, and a request whose Origin is not this site is refused.
 import {
   MAX_REQUEST_BYTES, MESSAGES, COMMENT_LIMITS, ROUTE_COMMENTS_MAX, VOTE_LIMIT, DUPLICATE_WINDOW_SEC,
   ROUTE_VOTE_LIMIT, GLOBAL_COMMENTS_PER_HOUR, REPORT_LIMIT, REPORTS_TO_HIDE, LIKE_LIMIT, TOP_COMMENTS_MAX,
   isValidVoter, isKnownRoute, isValidRouteShape, checkBody, safeEqual, writeAllowed, ipBucket, hmacHex,
+  VISITS_PER_CONNECTION_PER_DAY, torontoDay, addDays,
 } from "./guards.js";
 
 let knownRoutes = null; // Set of route numbers, loaded once from data/routes.json
@@ -234,15 +235,44 @@ async function deleteOwnComment(request, env, id) {
   return json({ id: cid, deleted: true });
 }
 
-async function deleteComment(request, env, id) {
-  const auth = request.headers.get("authorization") || "";
-  if (!auth) return deleteOwnComment(request, env, id);
-  const m = /^Bearer (.+)$/.exec(auth);
+async function requireAdmin(request, env) {
+  const m = /^Bearer (.+)$/.exec(request.headers.get("authorization") || "");
   if (!env.ADMIN_TOKEN || !m || !(await safeEqual(m[1], env.ADMIN_TOKEN))) throw new ApiError(401, "unauthorized", "That admin token was not accepted.");
+}
+
+async function deleteComment(request, env, id) {
+  if (!request.headers.get("authorization")) return deleteOwnComment(request, env, id);
+  await requireAdmin(request, env);
   if (!/^\d{1,12}$/.test(id)) throw new ApiError(404, "not_found", "No such comment.");
   const r = await env.DB.prepare("UPDATE comments SET hidden = 1 WHERE id = ?1").bind(Number(id)).run();
   if (!r.meta.changes) throw new ApiError(404, "not_found", "No such comment.");
   return json({ id: Number(id), hidden: true });
+}
+
+// ---- visits ----
+
+// One row per browser per day; loading the page again the same day changes nothing.
+async function postVisit(request, env, url) {
+  const body = await readJson(request);
+  if (!isValidVoter(body.voter)) throw new ApiError(400, "bad_voter", "Something is off with your browser's vote ID. Reload the page.");
+  const ah = await authorHash(request, env, url), vh = await voterHash(env, body.voter);
+  // One statement counts and inserts, so parallel requests cannot slip past the cap.
+  await env.DB.prepare(`INSERT OR IGNORE INTO visits (day, voter_hash, author_hash)
+    SELECT ?1, ?2, ?3 WHERE (SELECT COUNT(*) FROM visits WHERE day = ?1 AND author_hash = ?3) < ?4`)
+    .bind(torontoDay(new Date()), vh, ah, VISITS_PER_CONNECTION_PER_DAY).run();
+  return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
+}
+
+// Admin only. Each total counts a browser once, however many days it came in that window.
+async function getStats(request, env) {
+  await requireAdmin(request, env);
+  const today = torontoDay(new Date()), week = addDays(today, -6), month = addDays(today, -29);
+  const count = (from) => env.DB.prepare("SELECT COUNT(DISTINCT voter_hash) AS n FROM visits WHERE day >= ?1").bind(from);
+  const [d1, d7, d30, all, days] = await env.DB.batch([
+    count(today), count(week), count(month), count(""),
+    env.DB.prepare("SELECT day, COUNT(*) AS visitors FROM visits WHERE day >= ?1 GROUP BY day ORDER BY day DESC").bind(month),
+  ]);
+  return json({ today: d1.results[0].n, last7: d7.results[0].n, last30: d30.results[0].n, all_time: all.results[0].n, days: days.results });
 }
 
 // ---- routing ----
@@ -256,6 +286,14 @@ export default {
       if (!writeAllowed({ method: m, secFetchSite: request.headers.get("sec-fetch-site"), origin: request.headers.get("origin"), selfOrigin: url.origin })) throw new ApiError(403, "forbidden", "This API only answers its own site.");
       const path = url.pathname.replace(/\/+$/, "");
       let seg;
+      if (path === "/api/visit") {
+        if (m !== "POST") throw new ApiError(405, "method", "That method is not allowed here.");
+        return await postVisit(request, env, url);
+      }
+      if (path === "/api/stats") {
+        if (m !== "GET") throw new ApiError(405, "method", "That method is not allowed here.");
+        return await getStats(request, env);
+      }
       if (path === "/api/votes") {
         if (m !== "GET") throw new ApiError(405, "method", "That method is not allowed here.");
         return await getVotes(env, url);

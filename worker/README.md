@@ -1,4 +1,4 @@
-# Votes and comments API
+# Votes, comments and visitor count API
 
 A plain Cloudflare Worker (`src/index.js`) plus a D1 (SQLite) database. It answers `/api/*` on the site; everything else is served straight from `site/`. Config is the repo's root `wrangler.jsonc`.
 
@@ -24,6 +24,8 @@ Endpoints (JSON, same origin only, bodies up to 2 KB):
 - `DELETE /api/comments/:id` with `Authorization: Bearer <ADMIN_TOKEN>` hides a comment
 - `DELETE /api/comments/:id` with `{voter}` and no token removes that browser's own comment for good
 - `GET /api/comments?...&me=ID` marks which comments that browser has liked
+- `POST /api/visit` with `{voter}` counts that browser for today (Ottawa date); answers 204 with no body
+- `GET /api/stats` with `Authorization: Bearer <ADMIN_TOKEN>`; answers `{today, last7, last30, all_time, days}`, where `days` is `[{day, visitors}]` for the last 30 days that had visits, newest first
 
 Errors look like `{"error": {"code", "message"}}`, with a message the page can show.
 
@@ -39,9 +41,18 @@ Guards (`src/guards.js`, `src/links.js`, `src/profanity-check.js`, `src/confusab
 - Votes: 60 changes per hour per person, 100 per hour per route. The checks and the write run as one D1 batch.
 - Reports: one per person per comment, 10 per hour. Three different people hide a comment (`hidden = 2`; an admin delete is `hidden = 1`).
 - "Person" is an HMAC-SHA256 of the IP keyed by `HASH_SALT`, cut to 24 hex characters. IPv6 is grouped by /64. The voter ID is stored the same way. No IP or raw voter ID is stored, and hashes are never returned.
-- With no `CF-Connecting-IP` header the API answers 503, unless `LOCAL_DEV=1` is set and the host is localhost.
+- Visits: one row per browser per day, so reloading does not count twice. One connection can add at most 200 new rows a day; past that the answer is still 204 but nothing is stored.
+- With no `CF-Connecting-IP` header, writes that need the connection (votes, comments, likes, reports, visits) answer 503, unless `LOCAL_DEV=1` is set and the host is localhost.
 
 No filter catches everything. Known to get through: a domain with a long uncommon ending (`evil.community`), a handle with no trigger phrase, phone digits broken up by words, swear words split into several pieces or misspelled in a new way, and scripts not in the look-alike table. Reports and the admin delete are the backstop.
+
+## Visitor count
+
+    curl -H "Authorization: Bearer $ADMIN_TOKEN" https://noseetranspo.benzpham.com/api/stats
+
+It counts browsers, not people: one person on a phone and a laptop counts twice, and clearing site data counts them again (so would changing `HASH_SALT`). It only counts browsers that run the page's JavaScript.
+
+The table comes from `migrations/0004_visits.sql`. The daily deploy does not apply migrations, so run `npx wrangler@4 d1 migrations apply DB --remote` before these two endpoints will work.
 
 Delete a comment:
 
