@@ -443,10 +443,10 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
 .picks .pn { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; line-height: 1.5; }
 .picks button small { font-size: .75rem; font-weight: 400; font-stretch: 100%; color: var(--rq); text-decoration: none; margin-top: -.1rem; }
 .picks button { text-align: left; }
-.dm { position: absolute; z-index: 3; inset: 0; overflow: hidden; pointer-events: none; -webkit-mask-image: linear-gradient(to right, transparent, #000 10%, #000 90%, transparent); mask-image: linear-gradient(to right, transparent, #000 10%, #000 90%, transparent); }
-.dm span { position: absolute; left: 0; white-space: nowrap; font-size: 1.0625rem; font-weight: 500; line-height: 1; color: #bdbdbd; text-shadow: 0 0 6px #151515, 0 0 2px #151515, 0 1px 10px rgba(21,21,21,.9); will-change: transform; }
+.dm { position: absolute; z-index: 3; inset: 0; overflow: hidden; pointer-events: none; -webkit-mask-image: linear-gradient(to right, transparent, #000 6%, #000 94%, transparent); mask-image: linear-gradient(to right, transparent, #000 6%, #000 94%, transparent); }
+.dm span { position: absolute; left: 0; white-space: nowrap; font-size: 1.25rem; font-weight: 600; line-height: 1; color: #f4f4f4; text-shadow: 0 0 6px #151515, 0 0 2px #151515, 0 1px 10px rgba(21,21,21,.9); will-change: transform; }
 .dm b.in { margin: 0; }
-.dm b { font-weight: 800; font-stretch: 66%; font-size: 1.25rem; color: #d9a02a; margin-right: .55rem; font-variant-numeric: tabular-nums; }
+.dm b { font-weight: 800; font-stretch: 66%; font-size: 1.5rem; color: var(--amber); margin-right: .55rem; font-variant-numeric: tabular-nums; }
 /* while comments drift, the list is only there for screen readers, so the block takes no room */
 .feed.dm-on { width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
 .feed.dm-on .feed-h { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -891,7 +891,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     state.hide = [rel($("figblock"), cr), null, rel($("hdr"), cr), rel($("controls"), cr), rel($("zoom"), cr)].map(function (r) { return r ? [r[0] - 10, r[1] - 8, r[2] + 10, r[3] + 8] : [0, 0, 0, 0]; });
     var fdEl = $("feed");
     if (!fdEl.hidden && !fdEl.classList.contains("off") && !fdEl.classList.contains("dm-on") && !feedBand()) { var fr = rel(fdEl, cr); state.hide.push([fr[0], fr[1] - 8, fr[2] + 10, fr[3] + 8]); } else state.hide.push([0, 0, 0, 0]);
-    if (dmOn()) { var hr = rel($("hdr"), cr); state.hide.push([0, hr[3], state.W || 0, hr[3] + DM_H]); }   // no station names under the comments
+    if (dmOn()) { var hr = rel($("hdr"), cr); state.hide.push([0, hr[3], state.W || 0, hr[3] + DM_H * DM_N]); }   // no station names under the comments
     if (state.W && state.scale) state.homeK = homeCam().k;
   }
 
@@ -1896,15 +1896,15 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     else if (f.parentNode !== first) first.appendChild(f);
     feedChanged();
   }
-  // Comments drift across the map from right to left in one row right under the header, like a live-stream chat.
+  // Comments drift across the map from right to left in two rows right under the header, like a live-stream chat.
   // Each comment gets a turn before any repeats. Wide screens with motion allowed only; otherwise the plain list stays.
-  var dm = { free: 0, turn: 0, shown: {}, live: {}, timer: null };
-  var DM_H = 32;   // height of the row, kept clear when the map is framed
+  var dm = { lanes: [], next: 0, turn: 0, shown: {}, live: {}, timer: null };
+  var DM_H = 40, DM_N = 2;   // row height and count. The map is framed below the first row; the second drifts over its top edge
   function dmOn() { return !reduce && !feedBand() && api.ok === true && !!document.body.animate; }
   function dmSync() {
     var on = dmOn(), f = $("feed");
     f.classList.toggle("dm-on", on);
-    if (!on) { $("dm").textContent = ""; dm.live = {}; dm.free = 0; }
+    if (!on) { $("dm").textContent = ""; dm.live = {}; dm.lanes = []; }
     if (on && !dm.timer) { dm.timer = setInterval(dmTick, 900); setTimeout(dmTick, 400); }
     if (!on && dm.timer) { clearInterval(dm.timer); dm.timer = null; }
   }
@@ -1914,7 +1914,10 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     if (box.bottom < 80) return;                                  // the map is scrolled away
     var items = (feed.cache[feedScope()] || []).filter(function (c) { return !dm.live[c.id]; });
     if (!items.length) return;
-    var now = Date.now(); if (dm.free > now) return;
+    var now = Date.now(), lane = -1, i;
+    for (i = 0; i < DM_N; i++) { var k = (dm.next + i) % DM_N; if (!(dm.lanes[k] > now)) { lane = k; break; } }
+    if (lane < 0) return;
+    dm.next = lane + 1;
     items.sort(function (a, b) { return (dm.shown[a.id] || 0) - (dm.shown[b.id] || 0); });
     var c = items[0], el = document.createElement("span"), b = document.createElement("b");
     var num = String(c.route).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), hit = new RegExp("(^|[^A-Za-z0-9])(" + num + ")(?![A-Za-z0-9])", "i").exec(c.body);
@@ -1924,10 +1927,10 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
       b.className = "in"; b.textContent = c.body.substr(at, c.route.length);
       el.appendChild(document.createTextNode(c.body.slice(0, at))); el.appendChild(b); el.appendChild(document.createTextNode(c.body.slice(at + c.route.length)));
     } else { el.appendChild(b); el.appendChild(document.createTextNode(c.body)); }
-    el.style.top = ($("hdr").offsetHeight + 6) + "px";
+    el.style.top = ($("hdr").offsetHeight + 4 + lane * DM_H) + "px";
     $("dm").appendChild(el);
-    var W = box.width, w = el.offsetWidth, speed = 130, dur = (W + w) / speed * 1000;
-    dm.live[c.id] = true; dm.shown[c.id] = ++dm.turn; dm.free = now + (w + 120) / speed * 1000;   // the row is free once this one has cleared the right edge
+    var W = box.width, w = el.offsetWidth, speed = 192 + lane * 24, dur = (W + w) / speed * 1000;
+    dm.live[c.id] = true; dm.shown[c.id] = ++dm.turn; dm.lanes[lane] = now + (w + 160) / speed * 1000;   // the row is free once this one has cleared the right edge
     var a = el.animate([{ transform: "translateX(" + W + "px)" }, { transform: "translateX(" + (-w - 10) + "px)" }], { duration: dur, easing: "linear" });
     a.onfinish = function () { el.remove(); delete dm.live[c.id]; };
   }
