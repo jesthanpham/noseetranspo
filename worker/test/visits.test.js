@@ -19,6 +19,7 @@ function setup(extra = {}) {
   const q = (sql, ...a) => DB.raw.prepare(sql).all(...a);
   return { env, DB, call, q };
 }
+const NO_USERS = { total: 0, visited: 0, voted: 0, commented: 0, only_visited: 0, voted_or_commented: 0, connections: 0 };
 const voter = (n) => "voter-number-" + String(n).padStart(6, "0");
 const visit = (call, n = 1, o = {}) => call("POST", "/api/visit", { ...o, body: { voter: voter(n) } });
 const stats = (call, token = "test-admin") => call("GET", "/api/stats", { headers: token ? { authorization: "Bearer " + token } : {} });
@@ -78,7 +79,7 @@ test("stats need the admin token", async () => {
 test("stats: shape, window edges, newest first, not cached", async () => {
   const { call, q } = setup();
   const today = torontoDay(new Date());
-  assert.deepEqual((await stats(call)).json, { today: 0, last7: 0, last30: 0, all_time: 0, days: [] });
+  assert.deepEqual((await stats(call)).json, { today: 0, last7: 0, last30: 0, all_time: 0, days: [], users: NO_USERS });
   // browser n came this many days ago; browser 0 also came today and 6 days ago
   for (const [ago, n] of [[0, 0], [6, 0], [0, 1], [6, 2], [7, 3], [29, 4], [30, 5], [400, 6]]) insert(q, addDays(today, -ago), n);
   const r = await stats(call);
@@ -87,6 +88,7 @@ test("stats: shape, window edges, newest first, not cached", async () => {
   assert.deepEqual(r.json, {
     today: 2, last7: 3, last30: 5, all_time: 7,
     days: [[0, 2], [6, 2], [7, 1], [29, 1]].map(([ago, visitors]) => ({ day: addDays(today, -ago), visitors })),
+    users: NO_USERS, // rows put straight into visits are not users
   });
 });
 
