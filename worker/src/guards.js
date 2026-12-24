@@ -24,6 +24,8 @@ export const REPORT_LIMIT = { windowSec: 60 * 60, max: 10 };
 export const LIKE_LIMIT = { windowSec: 60 * 60, max: 60 };
 export const TOP_COMMENTS_MAX = 10;
 export const REPORTS_TO_HIDE = 3;
+// New visit rows one connection can add in a day. High on purpose: a residence shares one address.
+export const VISITS_PER_CONNECTION_PER_DAY = 200;
 
 export const MESSAGES = {
   profanity: "Keep it clean: that wording isn't allowed.",
@@ -93,6 +95,24 @@ export function commentLimited(counts) {
 }
 export function voteLimited(count) {
   return count >= VOTE_LIMIT.max;
+}
+
+// ---- days ----
+
+const TORONTO = new Intl.DateTimeFormat("en-US", { timeZone: "America/Toronto", year: "numeric", month: "2-digit", day: "2-digit" });
+
+// The calendar date in Ottawa at this moment, as YYYY-MM-DD.
+export function torontoDay(date) {
+  const p = {};
+  for (const part of TORONTO.formatToParts(date)) p[part.type] = part.value;
+  return `${p.year}-${p.month}-${p.day}`;
+}
+
+// A YYYY-MM-DD date moved by whole calendar days. Done in UTC, so daylight saving cannot shift it.
+export function addDays(day, n) {
+  const d = new Date(day + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
 }
 
 // ---- request checks ----
