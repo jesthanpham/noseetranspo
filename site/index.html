@@ -672,7 +672,10 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     state.lon0 = (b[0] + b[2]) / 2; state.lat0 = (b[1] + b[3]) / 2;
     var tl = toM(b[0], b[3]), br = toM(b[2], b[1]);
     state.bounds = [tl[0], tl[1], br[0], br[1]];
-    state.days = Math.max(1, (summary.meta && summary.meta.days_collected) || 3);
+    // Hourly numbers only cover complete days (route_hour.sql), so count those, not every day collected.
+    var fullDates = {};
+    Object.keys(routesJson).forEach(function (k) { (routesJson[k].days || []).forEach(function (d) { if (d.complete) fullDates[d.service_date] = 1; }); });
+    state.days = Math.max(1, Object.keys(fullDates).length);
     for (var h = 0; h < 24; h++) state.hourTot.push({ arr: 0, wsum: 0 });
     Object.keys(routesJson).forEach(function (k) {
       var r = routesJson[k], byHour = {};
@@ -1192,7 +1195,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     var sent = worst !== null && worst !== best
       ? '<p>Among hours with at least ' + MIN_RANK_ARR + ' arrivals, <b>' + h12(worst) + '</b> ran latest at ' + fmt1(rows[worst].late) + ' min late. <b>' + h12(best) + '</b> ran closest to on time at ' + fmt1(rows[best].late) + ' min late.</p>'
       : '<p>No two hours have enough arrivals to compare.</p>';
-    return '<h3>Late by the hour</h3><p class="sub">Average minutes late across all routes, for each hour of the day. It averages the ' + state.days + ' days collected so far. Pick an hour to replay it on the map.</p>' +
+    return '<h3>Late by the hour</h3><p class="sub">Average minutes late across all routes, for each hour of the day. It averages the ' + state.days + (state.days === 1 ? ' complete day' : ' complete days') + ' collected so far. Pick an hour to replay it on the map.</p>' +
       '<div class="hchart"><ol class="strip">' + bars + '</ol><ol class="hours" aria-hidden="true">' + ticks + '</ol></div><div class="hl">' + sent + '</div>' +
       '<p class="fine">Grey dashed bars had fewer than ' + MIN_RANK_ARR + ' arrivals across the city, too few to compare. The heavy outline marks the latest hour and the one closest to on time among the rest.</p>';
   }
@@ -1273,7 +1276,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     if (ok.length > 1) hl = '<p><b>Worst hour:</b> ' + h12(worst) + ', ' + fmt1(hrs[worst].avg_min_late) + ' min late on average (' + nf(hrs[worst].arrivals) + ' arrivals).</p><p><b>Best hour:</b> ' + h12(best) + ', ' + fmt1(hrs[best].avg_min_late) + ' min late (' + nf(hrs[best].arrivals) + ' arrivals).</p>';
     else hl = '<p>Not enough arrivals in any one hour to name a best or worst.</p>';
     var rankTxt = rt.rank ? 'Number ' + rt.rank + ' on the lateness list, out of ' + state.ranked.length + ' routes with at least ' + MIN_RANK_ARR + ' arrivals.' : 'Not ranked: fewer than ' + MIN_RANK_ARR + ' arrivals so far.';
-    var nDays = rt.dayRows.length, anyPartial = rt.dayRows.some(function (d) { return !d.complete; });
+    var nDays = rt.dayRows.filter(function (d) { return d.complete; }).length, anyPartial = rt.dayRows.some(function (d) { return !d.complete; });
     var rows = rt.dayRows.map(function (d) {
       return '<tr><td>' + esc(dayName(d.service_date)) + (d.complete ? "" : '<span class="part">partial day</span>') + '</td><td>' + nf(d.arrivals) + '</td><td>' + fmt1(d.avg_min_late) + ' min</td><td>' + pct(d.pct_on_time) + '</td></tr>';
     }).join("");
@@ -1282,7 +1285,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
       '<div class="a-top"><div class="a-num">' + esc(rt.num) + '</div><div><h2 id="a-title" tabindex="-1">' + esc(plain(rt)) + '</h2><p class="a-rank">' + esc(rankTxt) + '</p></div></div>' +
       '</div></div><div class="a-body">' +
       '<dl class="stats"><div><dt>Average delay</dt><dd>' + fmt1(rt.late) + ' min</dd></div><div><dt>On time</dt><dd>' + pct(rt.ot) + '</dd></div><div><dt>What this covers</dt><dd>' + nf(rt.arr) + '<small>arrivals over ' + rt.nDays + (rt.fullDays ? ' full' : '') + (rt.nDays === 1 ? ' day' : ' days') + '</small></dd></div></dl>' +
-      '<h3>Lateness by hour</h3><p class="sub">Average minutes late for each hour of the day, over the ' + nDays + (nDays === 1 ? ' day' : ' days') + ' collected. Hours with fewer than ' + MIN_HOUR_ARR + ' arrivals are drawn dashed and left out of best and worst.</p>' +
+      '<h3>Lateness by hour</h3><p class="sub">Average minutes late for each hour of the day, over the ' + nDays + (nDays === 1 ? ' complete day' : ' complete days') + ' collected. Hours with fewer than ' + MIN_HOUR_ARR + ' arrivals are drawn dashed and left out of best and worst.</p>' +
       '<div class="hchart"><ol class="strip" role="img" aria-label="' + esc(ok.length > 1 ? 'Lateness by hour for route ' + rt.num + '. Worst hour ' + h12(worst) + ', ' + fmt1(hrs[worst].avg_min_late) + ' minutes late. Best hour ' + h12(best) + ', ' + fmt1(hrs[best].avg_min_late) + ' minutes late.' : 'Lateness by hour for route ' + rt.num) + '">' + bars + '</ol>' +
       '<ol class="hours" aria-hidden="true">' + ticks + '</ol></div>' +
       '<div class="hl">' + hl + '</div>' +
@@ -2108,7 +2111,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     state.summary = s; state.hs = res[1];
     build(res[2], s, res[3]);
     renderFirst();
-    $("note").innerHTML = "Route lines are OC Transpo's real route shapes. Bus positions along them are illustrative until GPS pings are published. Lateness numbers are real. Hourly numbers, including the replay, are averaged over the " + s.meta.days_collected + " days collected so far. Our collector was up " + (s.meta.uptime_pct * 100).toFixed(1) + "% of the time." + (state.noShape ? " " + state.noShape + (state.noShape === 1 ? " route has" : " routes have") + " lateness data but no shape, so it is left off the map." : "");
+    $("note").innerHTML = "Route lines are OC Transpo's real route shapes. Bus positions along them are illustrative until GPS pings are published. Lateness numbers are real. Hourly numbers, including the replay, are averaged over the " + state.days + (state.days === 1 ? " complete day" : " complete days") + " collected so far. Our collector was up " + (s.meta.uptime_pct * 100).toFixed(1) + "% of the time." + (state.noShape ? " " + state.noShape + (state.noShape === 1 ? " route has" : " routes have") + " lateness data but no shape, so it is left off the map." : "");
     var rush = pickRushHour();
     state.t = rush * 60;
     setPlaying(!reduce);
