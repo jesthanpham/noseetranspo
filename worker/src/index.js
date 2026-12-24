@@ -56,6 +56,16 @@ function voterHash(env, voter) { return hmacHex(env.HASH_SALT, "voter:" + voter)
 const LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
 const now = () => Math.floor(Date.now() / 1000);
 
+// ---- users: the running total ----
+
+// Marks the first time a browser did something (column is visited_at, voted_at or commented_at), adding its row
+// if it is new. Runs only when `cond` holds, so it goes in the same batch as the write it depends on.
+// Binds ?1 voter hash, ?2 connection hash, ?3 now; `cond` uses ?4 and up. Nothing ever clears a row or a time.
+function markUser(db, column, cond, vh, ah, t, ...a) {
+  return db.prepare(`INSERT INTO users (voter_hash, author_hash, first_seen, ${column}) SELECT ?1, ?2, ?3, ?3 WHERE ${cond}
+    ON CONFLICT(voter_hash) DO UPDATE SET ${column} = excluded.${column} WHERE users.${column} IS NULL`).bind(vh, ah, t, ...a);
+}
+
 // ---- votes ----
 
 async function getVotes(env, url) {
@@ -97,6 +107,8 @@ async function putVote(request, env, url, route) {
       : p(`INSERT INTO votes (route, voter, vote, updated_at) SELECT ?2, ?3, ?4, ?5 WHERE ${gate} ON CONFLICT(route, voter) DO UPDATE SET vote = excluded.vote, updated_at = excluded.updated_at`, rid, route, vh, body.vote, t),
     p(`SELECT ${gate} AS ok`, rid),
     p("SELECT COALESCE(SUM(vote = 1), 0) AS up, COALESCE(SUM(vote = -1), 0) AS down FROM votes WHERE route = ?1", route),
+    // Removing a vote (0) does not make someone a voter.
+    ...(body.vote === 0 ? [] : [markUser(db, "voted_at", "EXISTS (SELECT 1 FROM rate_events WHERE rid = ?4)", vh, ah, t, rid)]),
   ]);
   if (!check.results[0].ok) {
     const r = await p(`SELECT (SELECT COUNT(*) FROM rate_events WHERE kind = 'vote' AND scope = ?1 AND created_at > ?2) AS routen`, route, hour).first();
@@ -153,13 +165,19 @@ async function postComment(request, env, url) {
   const ah = await authorHash(request, env, url), vh = await voterHash(env, body.voter);
   const t = now(), [long] = COMMENT_LIMITS;
   // One statement counts and inserts, so parallel requests cannot slip past the limits.
-  const ins = await env.DB.prepare(`INSERT INTO comments (route, body, created_at, author_hash, voter_hash)
+  const insert = env.DB.prepare(`INSERT INTO comments (route, body, created_at, author_hash, voter_hash)
     SELECT ?1, ?2, ?3, ?4, ?5 WHERE
       (SELECT COUNT(*) FROM comments WHERE voter_hash = ?5 AND created_at > ?7) < ?10
       AND (SELECT COUNT(*) FROM comments WHERE created_at > ?8) < ?11
       AND (SELECT COUNT(*) FROM comments WHERE voter_hash = ?5 AND route = ?1 AND hidden = 0) < ?13
       AND NOT EXISTS (SELECT 1 FROM comments WHERE voter_hash = ?5 AND route = ?1 AND body = ?2 AND created_at > ?12)
-    RETURNING id`).bind(body.route, chk.body, t, ah, vh, null, t - long.windowSec, t - 3600, null, long.max, GLOBAL_COMMENTS_PER_HOUR, t - DUPLICATE_WINDOW_SEC, ROUTE_COMMENTS_MAX).first();
+    RETURNING id`).bind(body.route, chk.body, t, ah, vh, null, t - long.windowSec, t - 3600, null, long.max, GLOBAL_COMMENTS_PER_HOUR, t - DUPLICATE_WINDOW_SEC, ROUTE_COMMENTS_MAX);
+  // Same batch: the user is marked only if this browser's comment is really there.
+  const [added] = await env.DB.batch([
+    insert,
+    markUser(env.DB, "commented_at", "EXISTS (SELECT 1 FROM comments WHERE voter_hash = ?1 AND route = ?4 AND body = ?5 AND created_at = ?3)", vh, ah, t, body.route, chk.body),
+  ]);
+  const ins = added.results[0];
   if (!ins) {
     const r = await env.DB.prepare(`SELECT
       EXISTS (SELECT 1 FROM comments WHERE voter_hash = ?1 AND route = ?2 AND body = ?3 AND created_at > ?4) AS dup,
@@ -256,23 +274,34 @@ async function postVisit(request, env, url) {
   const body = await readJson(request);
   if (!isValidVoter(body.voter)) throw new ApiError(400, "bad_voter", "Something is off with your browser's vote ID. Reload the page.");
   const ah = await authorHash(request, env, url), vh = await voterHash(env, body.voter);
-  // One statement counts and inserts, so parallel requests cannot slip past the cap.
-  await env.DB.prepare(`INSERT OR IGNORE INTO visits (day, voter_hash, author_hash)
-    SELECT ?1, ?2, ?3 WHERE (SELECT COUNT(*) FROM visits WHERE day = ?1 AND author_hash = ?3) < ?4`)
-    .bind(torontoDay(new Date()), vh, ah, VISITS_PER_CONNECTION_PER_DAY).run();
+  const day = torontoDay(new Date());
+  // One statement counts and inserts, so parallel requests cannot slip past the cap. The user is then marked
+  // only if today's visit row exists (new or from earlier), so a refused visit adds no user. A batch is one
+  // transaction, so another request cannot land between the two.
+  await env.DB.batch([
+    env.DB.prepare(`INSERT OR IGNORE INTO visits (day, voter_hash, author_hash)
+      SELECT ?1, ?2, ?3 WHERE (SELECT COUNT(*) FROM visits WHERE day = ?1 AND author_hash = ?3) < ?4`)
+      .bind(day, vh, ah, VISITS_PER_CONNECTION_PER_DAY),
+    markUser(env.DB, "visited_at", "EXISTS (SELECT 1 FROM visits WHERE day = ?4 AND voter_hash = ?1)", vh, ah, now(), day),
+  ]);
   return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
 }
 
 // Admin only. Each total counts a browser once, however many days it came in that window.
+// `users` is the running total from the users table; the rest comes from visits.
 async function getStats(request, env) {
   await requireAdmin(request, env);
   const today = torontoDay(new Date()), week = addDays(today, -6), month = addDays(today, -29);
   const count = (from) => env.DB.prepare("SELECT COUNT(DISTINCT voter_hash) AS n FROM visits WHERE day >= ?1").bind(from);
-  const [d1, d7, d30, all, days] = await env.DB.batch([
+  const [d1, d7, d30, all, days, users] = await env.DB.batch([
     count(today), count(week), count(month), count(""),
     env.DB.prepare("SELECT day, COUNT(*) AS visitors FROM visits WHERE day >= ?1 GROUP BY day ORDER BY day DESC").bind(month),
+    env.DB.prepare(`SELECT COUNT(*) AS total, COUNT(visited_at) AS visited, COUNT(voted_at) AS voted, COUNT(commented_at) AS commented,
+      COALESCE(SUM(visited_at IS NOT NULL AND voted_at IS NULL AND commented_at IS NULL), 0) AS only_visited,
+      COALESCE(SUM(voted_at IS NOT NULL OR commented_at IS NOT NULL), 0) AS voted_or_commented,
+      COUNT(DISTINCT author_hash) AS connections FROM users`),
   ]);
-  return json({ today: d1.results[0].n, last7: d7.results[0].n, last30: d30.results[0].n, all_time: all.results[0].n, days: days.results });
+  return json({ today: d1.results[0].n, last7: d7.results[0].n, last30: d30.results[0].n, all_time: all.results[0].n, days: days.results, users: users.results[0] });
 }
 
 // ---- routing ----

@@ -1357,13 +1357,19 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     if (!isAdmin() || !host) { if (old) old.parentNode.removeChild(old); return; }
     var box = old;
     if (!box) { box = document.createElement("div"); box.id = "adm"; box.className = "adm"; host.insertBefore(box, host.firstChild); }
-    var d = visits.data, html = '<h4>Visitors</h4>';
+    var d = visits.data, html = '<h4>Users</h4>';
     if (d) {
-      html += '<p>Today: ' + esc(nf(d.today)) + '. Last 7 days: ' + esc(nf(d.last7)) + '. Last 30 days: ' + esc(nf(d.last30)) + '. All time: ' + esc(nf(d.all_time)) + '.</p>' +
+      var u = d.users;
+      if (u) {
+        html += '<p><strong>Users so far: ' + esc(nf(u.total)) + '</strong></p>' +
+          '<p>Visited: ' + esc(nf(u.visited)) + '. Voted: ' + esc(nf(u.voted)) + '. Commented: ' + esc(nf(u.commented)) + '.</p>' +
+          '<p><small>Each browser counts once, even if it visited, voted and commented.</small></p>';
+      }
+      html += '<p>Visitors today: ' + esc(nf(d.today)) + '. Last 7 days: ' + esc(nf(d.last7)) + '. Last 30 days: ' + esc(nf(d.last30)) + '. All time: ' + esc(nf(d.all_time)) + '.</p>' +
         '<ul>' + d.days.map(function (x) { return '<li>' + esc(x.day) + ': ' + esc(nf(x.visitors)) + '</li>'; }).join("") + '</ul>';
     }
     if (visits.err) html += '<p role="status">' + esc(visits.err) + '</p>';
-    html += '<button type="button" id="adm-go"' + (visits.busy ? ' disabled' : '') + '>' + (visits.busy ? "Loading" : d ? "Refresh" : "Show visitors") + '</button>';
+    html += '<button type="button" id="adm-go"' + (visits.busy ? ' disabled' : '') + '>' + (visits.busy ? "Loading" : d ? "Refresh" : "Show users") + '</button>';
     box.innerHTML = html;
     $("adm-go").addEventListener("click", askVisits);
   }
