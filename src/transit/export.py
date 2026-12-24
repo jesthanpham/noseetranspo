@@ -12,9 +12,13 @@ from pathlib import Path
 
 QUERIES = {
     "network_daily": "select * from `{ds}.network_daily` order by service_date desc limit 1",
-    # The newest day whose missed buses could be counted: usually the same day as network_daily's.
-    "counted_day": (
-        "select * from `{ds}.network_daily` where trip_counts_reliable order by service_date desc limit 1"
+    # Trips no bus ran, over the last 7 full days whose trips could be counted.
+    "missing": (
+        "select count(*) as days, min(service_date) as from_date, max(service_date) as to_date, "
+        "sum(scheduled_trips) as scheduled_trips, sum(canceled_trips) as canceled_trips, "
+        "sum(ghost_trips) as ghost_trips, sum(unknown_trips) as unknown_trips "
+        "from (select * from `{ds}.network_daily` where complete and trip_counts_reliable "
+        "order by service_date desc limit 7)"
     ),
     "collector_health": (
         "select count(*) as days_collected, safe_divide(sum(polls), sum(expected_polls)) as uptime_pct "
@@ -56,11 +60,11 @@ def _write(out_dir: Path, name: str, payload) -> Path:
 def export_site_data(client, dataset: str, out_dir: Path, now: datetime | None = None) -> list[Path]:
     now = now or datetime.now(UTC)
     latest = _rows(client, dataset, "network_daily")
-    counted = _rows(client, dataset, "counted_day")
+    missing = _rows(client, dataset, "missing")
     (health,) = _rows(client, dataset, "collector_health") or [{"days_collected": 0, "uptime_pct": None}]
     summary = {
         "latest": latest[0] if latest else None,
-        "counted": counted[0] if counted else None,
+        "missing": missing[0] if missing and missing[0].get("days") else None,
         "meta": {"generated_at": now.isoformat(), **health},
     }
 

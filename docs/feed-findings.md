@@ -85,3 +85,30 @@ Checked with a real key, around 1 a.m. Eastern (76 vehicles in service).
 - Last stops now get a time on about 41% of trips. They are left out of the scores. On the rest, the feed
   loses the bus first, and those trips run later: a median of 1.8 min late at the timepoint before,
   against 0.6 min for trips with a timed last stop (Dec 21).
+
+## Found on 2026-12-24: buses that ran under the wrong trip
+- Some trips with no positions were driven anyway. The feed had the bus still signed on to its previous
+  trip, or under a made-up negative trip id that isn't in the schedule.
+- To find them, `int_trips_mislabelled` takes the buses that worked the unseen trip's block that day and
+  the positions their own label can't explain, and asks whether one passed within 350 m of 80% of the
+  trip's stops, in the right direction, around the scheduled time.
+- Dec 17 to 23: 73 trips found. Shifting the scheduled times on purpose by 90 minutes later, 90 minutes
+  earlier and 3 hours later found 8, 7 and 1, so few of the 73 are luck.
+- `ever_canceled` was also misleading. 493 of the 613 trips cancelled on Dec 17 to 22 had positions: the
+  notice was withdrawn, usually because a bus was found. A cancelled trip now counts as run if a bus was
+  timed at half of its stops or more. Having positions isn't enough: 35 of the 490 cancelled trips with
+  20 or more positions (Dec 17 to 23) were timed at under half of their stops.
+
+  | Day | Ghosts before | Ghosts now | Cancelled before | Cancelled now |
+  | --- | --- | --- | --- | --- |
+  | Dec 17 | 67 | 54 | 119 | 27 |
+  | Dec 18 | 54 | 39 | 153 | 44 |
+  | Dec 19 | 51 | 47 | 98 | 23 |
+  | Dec 20 | 53 | 49 | 61 | 25 |
+  | Dec 21 | 36 | 25 | 120 | 43 |
+  | Dec 22 | 25 | 22 | 62 | 10 |
+
+- Still open: a no-show and a bus whose tracker was off all shift look the same. More than half of the
+  unseen trips are on blocks where no bus was seen all day.
+- The trip updates feed names the bus assigned to a trip (`vehicle.id`). We don't store it. It could
+  settle some of the rest.

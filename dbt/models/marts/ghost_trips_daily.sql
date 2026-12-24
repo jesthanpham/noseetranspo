@@ -1,6 +1,12 @@
--- Ghost bus: a scheduled trip with no vehicle positions at all that day and no cancellation notice.
--- A trip we saw but could not time at every stop is not a ghost. A ghost can be a real no-show or a
+-- Ghost bus: a scheduled trip with no bus on it at all that day and no cancellation notice.
+-- A trip we saw but could not time at every stop is not a ghost, and neither is one a bus drove while
+-- labelled as another trip (int_trips_mislabelled). A ghost can be a real no-show or a
 -- tracking gap; the site says so.
+--
+-- Cancelled trip: had a cancellation notice and no bus ran it. OC Transpo often cancels a trip and then
+-- finds a bus for it. A bus ran a cancelled trip if it was timed at half of the trip's stops or more:
+-- fewer is usually a bus that signed on and never left, or turned back early. A bus that drove it while
+-- labelled as another trip (int_trips_mislabelled) ran it too.
 --
 -- Buses only. OC Transpo's vehicle feed carries no O-Train positions (rail is route_type 0), so a
 -- train trip never has a ping and every one of them would count as a ghost: 629 of the 680 ghosts
@@ -17,7 +23,25 @@ with scheduled as (
 ),
 
 seen as (
-    select distinct service_date, trip_id from {{ ref('stg_trips_seen') }}
+    select service_date, trip_id from {{ ref('stg_trips_seen') }}
+    union distinct
+    select service_date, trip_id from {{ ref('int_trips_mislabelled') }}
+),
+
+ran as (
+    select st.service_date, st.trip_id
+    from {{ ref('int_scheduled_trips') }} as st
+    inner join {{ ref('stg_stop_times') }} as s
+        on s.feed_version = st.feed_version
+        and s.trip_id = st.trip_id
+    left join {{ ref('stg_arrivals') }} as a
+        on a.service_date = st.service_date
+        and a.trip_id = st.trip_id
+        and a.stop_sequence = s.stop_sequence
+    group by st.service_date, st.trip_id
+    having count(distinct a.stop_sequence) >= 0.5 * count(distinct s.stop_sequence)
+    union distinct
+    select service_date, trip_id from {{ ref('int_trips_mislabelled') }}
 ),
 
 canceled as (
@@ -46,11 +70,12 @@ hidden as (
 trips as (
     select
         s.service_date,
-        c.trip_id is not null as is_canceled,
+        c.trip_id is not null and r.trip_id is null as is_canceled,
         c.trip_id is null and v.trip_id is null and h.trip_id is null as is_ghost,
         c.trip_id is null and v.trip_id is null and h.trip_id is not null as is_unknown
     from scheduled as s
     left join seen as v using (service_date, trip_id)
+    left join ran as r using (service_date, trip_id)
     left join canceled as c using (service_date, trip_id)
     left join hidden as h using (service_date, trip_id)
 )

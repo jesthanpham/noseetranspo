@@ -42,27 +42,138 @@ def test_array_agg_limit_is_only_dropped_when_it_changes_nothing():
 
 def test_ghost_and_cancelled_trips():
     wh = one_day(
-        TUESDAY, on_time=TIMES, untimed=TIMES, cancelled=TIMES, cancelled_but_seen=TIMES, ghost=TIMES
+        TUESDAY,
+        on_time=TIMES,
+        untimed=TIMES,
+        cancelled=TIMES,
+        cancelled_but_ran=TIMES,
+        cancelled_after_signing_on=TIMES,
+        ghost=TIMES,
     )
     wh.collect(TUESDAY)
     wh.see(TUESDAY, "on_time", {2: ottawa(TUESDAY, "08:10")})
     wh.see(TUESDAY, "untimed")  # pings but no arrival: not a ghost
-    wh.see(TUESDAY, "cancelled_but_seen")
+    wh.see(TUESDAY, "cancelled_but_ran", {2: ottawa(TUESDAY, "08:12"), 3: ottawa(TUESDAY, "08:22")})
+    # cancelled, then a bus was found for it
+    wh.see(TUESDAY, "cancelled_after_signing_on", {1: ottawa(TUESDAY, "08:01")})
     wh.see(TUESDAY, "not_in_schedule")
     wh.status(TUESDAY, "cancelled", canceled=True)
-    wh.status(TUESDAY, "cancelled_but_seen", canceled=True)
+    wh.status(TUESDAY, "cancelled_but_ran", canceled=True)
+    wh.status(TUESDAY, "cancelled_after_signing_on", canceled=True)
     wh.status(TUESDAY, "ghost", canceled=False)
     assert wh.rows("ghost_trips_daily") == [
         {
             "service_date": TUESDAY,
-            "scheduled_trips": 5,
+            "scheduled_trips": 6,
             "canceled_trips": 2,
             "ghost_trips": 1,
             "unknown_trips": 0,
-            "canceled_pct": pytest.approx(0.4),
-            "ghost_pct": pytest.approx(0.2),
+            "canceled_pct": pytest.approx(2 / 6),
+            "ghost_pct": pytest.approx(1 / 6),
         }
     ]
+
+
+class TestTripsRunUnderAnotherLabel:
+    """A bus can drive a trip while the feed has it signed on to something else."""
+
+    def warehouse(self, *, block="A") -> Warehouse:
+        wh = Warehouse(today=TUESDAY + timedelta(days=1))
+        wh.add_schedule(
+            "20260101",
+            services={"ALL": (DAILY, *YEAR)},
+            trips={
+                "first": ("ALL", ["08:00:00", "08:10:00", "08:20:00"]),
+                "second": ("ALL", ["08:40:00", "08:50:00", "09:00:00"]),
+            },
+            blocks={"first": "A", "second": block},
+        )
+        wh.collect(TUESDAY)
+        wh.see(TUESDAY, "first")
+        wh.drive(TUESDAY, "bus1", "first", "08:00", 20, (1, 3))
+        return wh
+
+    def missing(self, wh):
+        (day,) = wh.rows("ghost_trips_daily")
+        return day["ghost_trips"], day["canceled_trips"]
+
+    def test_nothing_else_seen_is_a_ghost(self):
+        assert self.missing(self.warehouse()) == (1, 0)
+
+    @pytest.mark.parametrize("label", ["first", "-12345"])
+    def test_the_same_bus_driving_the_next_trip_ran_it(self, label):
+        wh = self.warehouse()
+        wh.drive(TUESDAY, "bus1", label, "08:45", 20, (1, 3))
+        assert self.missing(wh) == (0, 0)
+        assert wh.rows("int_trips_mislabelled") == [
+            {"service_date": TUESDAY, "trip_id": "second", "vehicle_id": "bus1"}
+        ]
+
+    def test_a_cancelled_trip_that_ran_that_way_is_not_cancelled(self):
+        wh = self.warehouse()
+        wh.status(TUESDAY, "second", canceled=True)
+        wh.drive(TUESDAY, "bus1", "first", "08:40", 20, (1, 3))
+        assert self.missing(wh) == (0, 0)
+
+    @pytest.mark.parametrize(
+        "why, start, minutes, stops",
+        [
+            ("other way", "08:40", 20, (3, 1)),
+            ("parked at the first stop", "08:40", 20, (1, 1)),
+            ("turned back early", "08:40", 20, (1, 2)),
+            ("hours later", "11:00", 20, (1, 3)),
+        ],
+    )
+    def test_not_this_trip(self, why, start, minutes, stops):
+        wh = self.warehouse()
+        wh.drive(TUESDAY, "bus1", "first", start, minutes, stops)
+        assert self.missing(wh) == (1, 0), why
+
+    def test_a_late_bus_still_on_its_own_trip_does_not_vouch_for_the_next(self):
+        # Another trip on the same block and road, whose label explains the positions.
+        wh = self.warehouse()
+        wh.raw["static_trips"].append(wh.raw["static_trips"][0] | {"trip_id": "third"})
+        for s in [s for s in wh.raw["static_stop_times"] if s["trip_id"] == "second"]:
+            wh.raw["static_stop_times"].append(s | {"trip_id": "third"})
+        wh.see(TUESDAY, "third")
+        wh.drive(TUESDAY, "bus2", "third", "08:40", 20, (1, 3))
+        assert self.missing(wh) == (1, 0)
+
+    def test_a_very_late_bus_does_not_also_run_the_next_trip(self):
+        # One run, 35 minutes late, on a block where both trips go the same way.
+        wh = self.warehouse()
+        wh.raw["positions"].clear()
+        wh.drive(TUESDAY, "bus1", "first", "08:35", 20, (1, 3))
+        for n, at in {1: "08:35", 2: "08:45", 3: "08:55"}.items():
+            wh.raw["arrivals"].append(
+                {"service_date": TUESDAY, "trip_id": "first", "route_id": "10-1", "stop_id": f"s{n}"}
+                | {"stop_sequence": n, "arrived_at": ottawa(TUESDAY, at), "method": "interpolated"}
+            )
+        assert self.missing(wh) == (1, 0)
+
+    def test_one_drive_only_counts_for_the_trip_it_fits_best(self):
+        wh = self.warehouse()
+        wh.raw["positions"].clear()
+        wh.raw["trips_seen"].clear()
+        wh.see(TUESDAY, "elsewhere")
+        wh.drive(TUESDAY, "bus1", "first", "07:55", 1, (0, 0))  # puts the bus on block A
+        wh.drive(TUESDAY, "bus1", "-5", "08:38", 20, (1, 3))
+        assert [r["trip_id"] for r in wh.rows("int_trips_mislabelled")] == ["second"]
+        assert self.missing(wh) == (1, 0)
+
+    def test_a_cancelled_trip_that_started_under_its_own_label_ran(self):
+        wh = self.warehouse()
+        wh.status(TUESDAY, "second", canceled=True)
+        wh.see(TUESDAY, "second")
+        wh.raw["trips_seen"][-1]["pings"] = 2
+        wh.drive(TUESDAY, "bus1", "second", "08:40", 1, (1, 1.1))
+        wh.drive(TUESDAY, "bus1", "first", "08:42", 18, (1.2, 3))
+        assert self.missing(wh) == (0, 0)
+
+    def test_a_bus_from_another_block_does_not_count(self):
+        wh = self.warehouse(block="B")
+        wh.drive(TUESDAY, "bus1", "first", "08:40", 20, (1, 3))
+        assert self.missing(wh) == (1, 0)
 
 
 def test_a_trip_hidden_by_a_collector_gap_is_unknown_not_a_ghost():
