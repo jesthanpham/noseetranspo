@@ -92,4 +92,6 @@ It is designed to cost cents a month. Lambda stays inside its always-free allowa
 
 The monthly bill, collector uptime and reliability results will be added here once enough days have been collected to measure them. `dbt build` runs 36 data tests on every load.
 
-Outages and fixes will be logged in [docs/incidents.md](docs/incidents.md). Notes on what the real OC Transpo feeds contain are in [docs/feed-findings.md](docs/feed-findings.md).
+Outages and fixes are logged in [docs/incidents.md](docs/incidents.md). Notes on what the real OC Transpo feeds contain are in [docs/feed-findings.md](docs/feed-findings.md).
+
+Licence: the code is [MIT licensed](LICENSE). The transit data belongs to the City of Ottawa and is used under its Open Data licence.

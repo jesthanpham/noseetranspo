@@ -1,9 +1,10 @@
-// NoSeeTranspo prototype API: votes and comments. Plain Worker, D1 (SQLite), no framework.
+// NoSeeTranspo prototype API: votes, comments and a private visitor count. Plain Worker, D1 (SQLite), no framework.
 // Same-origin only: no CORS headers are sent, and a request whose Origin is not this site is refused.
 import {
   MAX_REQUEST_BYTES, MESSAGES, COMMENT_LIMITS, ROUTE_COMMENTS_MAX, VOTE_LIMIT, DUPLICATE_WINDOW_SEC,
   ROUTE_VOTE_LIMIT, GLOBAL_COMMENTS_PER_HOUR, REPORT_LIMIT, REPORTS_TO_HIDE, LIKE_LIMIT, TOP_COMMENTS_MAX,
   isValidVoter, isKnownRoute, isValidRouteShape, checkBody, safeEqual, writeAllowed, ipBucket, hmacHex,
+  VISITS_PER_CONNECTION_PER_DAY, torontoDay, addDays,
 } from "./guards.js";
 
 let knownRoutes = null; // Set of route numbers, loaded once from data/routes.json
@@ -55,6 +56,16 @@ function voterHash(env, voter) { return hmacHex(env.HASH_SALT, "voter:" + voter)
 const LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
 const now = () => Math.floor(Date.now() / 1000);
 
+// ---- users: the running total ----
+
+// Marks the first time a browser did something (column is visited_at, voted_at or commented_at), adding its row
+// if it is new. Runs only when `cond` holds, so it goes in the same batch as the write it depends on.
+// Binds ?1 voter hash, ?2 connection hash, ?3 now; `cond` uses ?4 and up. Nothing ever clears a row or a time.
+function markUser(db, column, cond, vh, ah, t, ...a) {
+  return db.prepare(`INSERT INTO users (voter_hash, author_hash, first_seen, ${column}) SELECT ?1, ?2, ?3, ?3 WHERE ${cond}
+    ON CONFLICT(voter_hash) DO UPDATE SET ${column} = excluded.${column} WHERE users.${column} IS NULL`).bind(vh, ah, t, ...a);
+}
+
 // ---- votes ----
 
 async function getVotes(env, url) {
@@ -96,6 +107,8 @@ async function putVote(request, env, url, route) {
       : p(`INSERT INTO votes (route, voter, vote, updated_at) SELECT ?2, ?3, ?4, ?5 WHERE ${gate} ON CONFLICT(route, voter) DO UPDATE SET vote = excluded.vote, updated_at = excluded.updated_at`, rid, route, vh, body.vote, t),
     p(`SELECT ${gate} AS ok`, rid),
     p("SELECT COALESCE(SUM(vote = 1), 0) AS up, COALESCE(SUM(vote = -1), 0) AS down FROM votes WHERE route = ?1", route),
+    // Removing a vote (0) does not make someone a voter.
+    ...(body.vote === 0 ? [] : [markUser(db, "voted_at", "EXISTS (SELECT 1 FROM rate_events WHERE rid = ?4)", vh, ah, t, rid)]),
   ]);
   if (!check.results[0].ok) {
     const r = await p(`SELECT (SELECT COUNT(*) FROM rate_events WHERE kind = 'vote' AND scope = ?1 AND created_at > ?2) AS routen`, route, hour).first();
@@ -152,13 +165,19 @@ async function postComment(request, env, url) {
   const ah = await authorHash(request, env, url), vh = await voterHash(env, body.voter);
   const t = now(), [long] = COMMENT_LIMITS;
   // One statement counts and inserts, so parallel requests cannot slip past the limits.
-  const ins = await env.DB.prepare(`INSERT INTO comments (route, body, created_at, author_hash, voter_hash)
+  const insert = env.DB.prepare(`INSERT INTO comments (route, body, created_at, author_hash, voter_hash)
     SELECT ?1, ?2, ?3, ?4, ?5 WHERE
       (SELECT COUNT(*) FROM comments WHERE voter_hash = ?5 AND created_at > ?7) < ?10
       AND (SELECT COUNT(*) FROM comments WHERE created_at > ?8) < ?11
       AND (SELECT COUNT(*) FROM comments WHERE voter_hash = ?5 AND route = ?1 AND hidden = 0) < ?13
       AND NOT EXISTS (SELECT 1 FROM comments WHERE voter_hash = ?5 AND route = ?1 AND body = ?2 AND created_at > ?12)
-    RETURNING id`).bind(body.route, chk.body, t, ah, vh, null, t - long.windowSec, t - 3600, null, long.max, GLOBAL_COMMENTS_PER_HOUR, t - DUPLICATE_WINDOW_SEC, ROUTE_COMMENTS_MAX).first();
+    RETURNING id`).bind(body.route, chk.body, t, ah, vh, null, t - long.windowSec, t - 3600, null, long.max, GLOBAL_COMMENTS_PER_HOUR, t - DUPLICATE_WINDOW_SEC, ROUTE_COMMENTS_MAX);
+  // Same batch: the user is marked only if this browser's comment is really there.
+  const [added] = await env.DB.batch([
+    insert,
+    markUser(env.DB, "commented_at", "EXISTS (SELECT 1 FROM comments WHERE voter_hash = ?1 AND route = ?4 AND body = ?5 AND created_at = ?3)", vh, ah, t, body.route, chk.body),
+  ]);
+  const ins = added.results[0];
   if (!ins) {
     const r = await env.DB.prepare(`SELECT
       EXISTS (SELECT 1 FROM comments WHERE voter_hash = ?1 AND route = ?2 AND body = ?3 AND created_at > ?4) AS dup,
@@ -234,15 +253,55 @@ async function deleteOwnComment(request, env, id) {
   return json({ id: cid, deleted: true });
 }
 
-async function deleteComment(request, env, id) {
-  const auth = request.headers.get("authorization") || "";
-  if (!auth) return deleteOwnComment(request, env, id);
-  const m = /^Bearer (.+)$/.exec(auth);
+async function requireAdmin(request, env) {
+  const m = /^Bearer (.+)$/.exec(request.headers.get("authorization") || "");
   if (!env.ADMIN_TOKEN || !m || !(await safeEqual(m[1], env.ADMIN_TOKEN))) throw new ApiError(401, "unauthorized", "That admin token was not accepted.");
+}
+
+async function deleteComment(request, env, id) {
+  if (!request.headers.get("authorization")) return deleteOwnComment(request, env, id);
+  await requireAdmin(request, env);
   if (!/^\d{1,12}$/.test(id)) throw new ApiError(404, "not_found", "No such comment.");
   const r = await env.DB.prepare("UPDATE comments SET hidden = 1 WHERE id = ?1").bind(Number(id)).run();
   if (!r.meta.changes) throw new ApiError(404, "not_found", "No such comment.");
   return json({ id: Number(id), hidden: true });
+}
+
+// ---- visits ----
+
+// One row per browser per day; loading the page again the same day changes nothing.
+async function postVisit(request, env, url) {
+  const body = await readJson(request);
+  if (!isValidVoter(body.voter)) throw new ApiError(400, "bad_voter", "Something is off with your browser's vote ID. Reload the page.");
+  const ah = await authorHash(request, env, url), vh = await voterHash(env, body.voter);
+  const day = torontoDay(new Date());
+  // One statement counts and inserts, so parallel requests cannot slip past the cap. The user is then marked
+  // only if today's visit row exists (new or from earlier), so a refused visit adds no user. A batch is one
+  // transaction, so another request cannot land between the two.
+  await env.DB.batch([
+    env.DB.prepare(`INSERT OR IGNORE INTO visits (day, voter_hash, author_hash)
+      SELECT ?1, ?2, ?3 WHERE (SELECT COUNT(*) FROM visits WHERE day = ?1 AND author_hash = ?3) < ?4`)
+      .bind(day, vh, ah, VISITS_PER_CONNECTION_PER_DAY),
+    markUser(env.DB, "visited_at", "EXISTS (SELECT 1 FROM visits WHERE day = ?4 AND voter_hash = ?1)", vh, ah, now(), day),
+  ]);
+  return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
+}
+
+// Admin only. Each total counts a browser once, however many days it came in that window.
+// `users` is the running total from the users table; the rest comes from visits.
+async function getStats(request, env) {
+  await requireAdmin(request, env);
+  const today = torontoDay(new Date()), week = addDays(today, -6), month = addDays(today, -29);
+  const count = (from) => env.DB.prepare("SELECT COUNT(DISTINCT voter_hash) AS n FROM visits WHERE day >= ?1").bind(from);
+  const [d1, d7, d30, all, days, users] = await env.DB.batch([
+    count(today), count(week), count(month), count(""),
+    env.DB.prepare("SELECT day, COUNT(*) AS visitors FROM visits WHERE day >= ?1 GROUP BY day ORDER BY day DESC").bind(month),
+    env.DB.prepare(`SELECT COUNT(*) AS total, COUNT(visited_at) AS visited, COUNT(voted_at) AS voted, COUNT(commented_at) AS commented,
+      COALESCE(SUM(visited_at IS NOT NULL AND voted_at IS NULL AND commented_at IS NULL), 0) AS only_visited,
+      COALESCE(SUM(voted_at IS NOT NULL OR commented_at IS NOT NULL), 0) AS voted_or_commented,
+      COUNT(DISTINCT author_hash) AS connections FROM users`),
+  ]);
+  return json({ today: d1.results[0].n, last7: d7.results[0].n, last30: d30.results[0].n, all_time: all.results[0].n, days: days.results, users: users.results[0] });
 }
 
 // ---- routing ----
@@ -256,6 +315,14 @@ export default {
       if (!writeAllowed({ method: m, secFetchSite: request.headers.get("sec-fetch-site"), origin: request.headers.get("origin"), selfOrigin: url.origin })) throw new ApiError(403, "forbidden", "This API only answers its own site.");
       const path = url.pathname.replace(/\/+$/, "");
       let seg;
+      if (path === "/api/visit") {
+        if (m !== "POST") throw new ApiError(405, "method", "That method is not allowed here.");
+        return await postVisit(request, env, url);
+      }
+      if (path === "/api/stats") {
+        if (m !== "GET") throw new ApiError(405, "method", "That method is not allowed here.");
+        return await getStats(request, env);
+      }
       if (path === "/api/votes") {
         if (m !== "GET") throw new ApiError(405, "method", "That method is not allowed here.");
         return await getVotes(env, url);
