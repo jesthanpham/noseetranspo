@@ -46,78 +46,99 @@ button { font: inherit; }
 .mapcol { position: absolute; inset: 0; min-width: 0; min-height: 0; }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: pan-y; }
 canvas:focus-visible { outline: 3px solid var(--amber); outline-offset: -3px; }
-.zoom { position: absolute; z-index: 5; right: var(--edge); top: 4.25rem; display: flex; flex-direction: column; gap: 4px; }
+/* bottom right on wide screens, so the comments drifting under the header have the top to themselves */
+.zoom { position: absolute; z-index: 5; right: var(--edge); bottom: calc(var(--ctl) + .75rem); display: flex; flex-direction: column; gap: 4px; }
 .zoom button { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; color: var(--light); background: rgba(21,21,21,.88); border: 1px solid #3d3d3d; border-radius: 4px; font-size: 1.5rem; line-height: 1; cursor: pointer; }
-.zoom button:hover { border-color: var(--amber); color: var(--amber); }
+.zoom button:hover, .zoom button[aria-expanded="true"] { border-color: #f4f4f4; color: #fff; }
 .zoom svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
 .tip { position: absolute; max-width: 15rem; padding: .3rem .5rem; background: var(--dark); border: 1px solid #3d3d3d; border-radius: 4px; font-size: .8125rem; line-height: 1.3; pointer-events: none; z-index: 3; }
 
 .hdr { position: absolute; z-index: 6; top: 0; left: 0; right: 0; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 1rem; padding: .75rem var(--edge); color: var(--light); }
 .hdr::before { content: ""; position: absolute; inset: 0 0 -1.25rem 0; z-index: -1; background: linear-gradient(rgba(21,21,21,.85), rgba(21,21,21,0)); pointer-events: none; }
 .hdr .name { font-weight: 800; font-stretch: 70%; font-size: 1.25rem; text-decoration: none; letter-spacing: .005em; }
-.hdr nav { display: flex; flex-wrap: wrap; justify-content: flex-end; column-gap: 1.25rem; font-size: .9375rem; }
+.hdr nav { display: flex; flex-wrap: wrap; justify-content: flex-end; column-gap: 1.25rem; font-size: .875rem; color: #b8b8b8; }
 .hdr nav a { padding: .5rem 0; text-decoration: none; white-space: nowrap; }
-.hdr nav a:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.hdr nav a:hover { color: #fff; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 
-.legend { position: absolute; z-index: 3; right: var(--edge); bottom: calc(var(--ctl) + .5rem); display: flex; align-items: center; gap: 1.1rem; font-size: .8125rem; color: #d4d4d4; }
-.msws { position: absolute; z-index: 5; right: var(--edge); bottom: calc(var(--ctl) + 2.6rem); display: flex; flex-direction: column; align-items: flex-start; padding: .35rem .7rem; margin-right: -.7rem; background: rgba(21, 21, 21, .82); }
-.mfilt { display: none; position: absolute; z-index: 5; left: var(--edge); top: 5.1rem; min-height: 2.5rem; padding: 0 .8rem; font-size: .875rem; font-weight: 600; color: #f4f4f4; background: rgba(21, 21, 21, .85); border: 1.5px solid #6a6a6a; cursor: pointer; }
-.mfilt[aria-expanded="true"] { border-color: #f4f4f4; }
-.mlol { margin-bottom: .45rem; font-size: .9375rem; font-style: italic; color: var(--amber); }
+.legend { display: flex; flex: none; align-items: center; gap: 1.1rem; margin-left: .75rem; font-size: .8125rem; color: #d4d4d4; }
+.keys { display: flex; align-items: center; gap: 1.1rem; }
+.msws { position: absolute; z-index: 5; right: calc(var(--edge) + 44px + .5rem); bottom: calc(var(--ctl) + .75rem); display: none; flex-direction: column; align-items: flex-start; padding: .5rem .9rem; background: rgba(21, 21, 21, .95); border: 1px solid #3d3d3d; border-radius: 4px; }
+.msws.open { display: flex; }
+.mlol { margin-bottom: .45rem; font-size: .9375rem; font-style: italic; color: #d4d4d4; }
 .msw { position: relative; display: inline-flex; align-items: center; gap: .55rem; min-height: 2.25rem; font-size: .875rem; font-weight: 600; color: #f4f4f4; cursor: pointer; user-select: none; }
 .msw input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .msw .trk { position: relative; width: 2.5rem; height: 1.4rem; border-radius: 1rem; background: #4a4a4a; transition: background 160ms ease; flex: none; }
 .msw .trk::after { content: ""; position: absolute; top: .15rem; left: .15rem; width: 1.1rem; height: 1.1rem; border-radius: 50%; background: #f4f4f4; transition: transform 200ms cubic-bezier(.2, .8, .2, 1); }
-.msw input:checked + .trk { background: var(--amber); }
+.msw input:checked + .trk { background: #e8e8e8; }
 .msw input:checked + .trk::after { transform: translateX(1.1rem); background: #151515; }
 .msw input:focus-visible + .trk { outline: 2px solid #fff; outline-offset: 2px; }
-@media (max-width: 700px) {
-  .mfilt { display: block; }
-  .msws { display: none; right: auto; left: var(--edge); bottom: auto; top: 8rem; padding: .5rem .8rem; background: rgba(21, 21, 21, .92); border: 1px solid #3d3d3d; }
-  .msws.open { display: flex; }
-}
 @media (prefers-reduced-motion: reduce) { .msw .trk, .msw .trk::after { transition: none; } }
 .legend span { display: inline-flex; align-items: center; gap: .4rem; white-space: nowrap; }
 .legend i { width: .6rem; height: .6rem; border-radius: 50%; display: inline-block; }
-.legend a { color: #d4d4d4; text-underline-offset: 3px; }
-/* narrower wide screens: stack the legend so it stays clear of the text block */
-@media (min-width: 701px) and (max-width: 1100px) {
-  .legend { flex-direction: column; align-items: flex-start; gap: .1rem; }
-  .msws { bottom: calc(var(--ctl) + 6rem); }
-}
+.legend a { padding: .6rem 0; color: #f4f4f4; text-underline-offset: 3px; white-space: nowrap; }
 
-.controls { position: absolute; z-index: 5; left: 0; right: 0; bottom: 0; height: var(--ctl); display: flex; align-items: center; gap: 1rem; padding: 0 var(--edge); background: rgba(21,21,21,.92); border-top: 1px solid #2c2c2c; }
-.controls button { color: var(--dark); background: var(--amber); border: 0; border-radius: 4px; font-weight: 700; min-width: 5rem; min-height: 2.75rem; padding: 0 1rem; cursor: pointer; }
+.controls { position: absolute; z-index: 5; left: 0; right: 0; bottom: 0; height: var(--ctl); display: flex; align-items: center; gap: 1rem; padding: 0 var(--edge); background: rgba(21,21,21,.92); border-top: 1px solid #2c2c2c; color-scheme: dark; }
+.controls button { color: var(--light); background: transparent; border: 1px solid #858585; border-radius: 4px; font-weight: 700; min-width: 5rem; min-height: 2.75rem; padding: 0 1rem; cursor: pointer; }
+.controls button:hover { border-color: #f4f4f4; background: #2c2c2c; }
 .controls .time { font-weight: 700; font-stretch: 75%; font-size: 1.25rem; font-variant-numeric: tabular-nums; min-width: 5.6rem; white-space: nowrap; }
-.controls input[type=range] { flex: 1; min-width: 0; height: 2.75rem; margin: 0; accent-color: var(--amber); }
+.controls input[type=range] { flex: 1; min-width: 0; height: 2.75rem; margin: 0; accent-color: #d4d4d4; }
 
 /* figure block: the first thing to read */
 .figblock { position: absolute; z-index: 4; left: 0; bottom: var(--ctl); padding: 2.5rem 2rem 1.25rem var(--edge); max-width: 100%; }
 .figblock::before { content: ""; position: absolute; inset: 0 -5rem 0 0; z-index: -1; pointer-events: none;
-  background: linear-gradient(to right, rgba(21,21,21,.9) 0%, rgba(21,21,21,.78) 55%, rgba(21,21,21,0) 100%);
+  background: linear-gradient(to right, rgba(21,21,21,.75) 0%, rgba(21,21,21,.5) 45%, rgba(21,21,21,0) 100%);
   -webkit-mask-image: linear-gradient(to top, #000 55%, transparent); mask-image: linear-gradient(to top, #000 55%, transparent); }
 .fig { display: flex; align-items: baseline; gap: .12em; font-weight: 800; font-stretch: 62%; font-size: clamp(5.5rem, min(15vw, 25svh), 12.5rem); line-height: .86; letter-spacing: -.01em; margin-left: -.03em; }
 .fig .num { color: var(--amber); font-variant-numeric: tabular-nums; }
 .fig .unit { font-size: .36em; line-height: .9; letter-spacing: 0; white-space: nowrap; }
 .line { font-size: clamp(1rem, 1.5vw, 1.25rem); line-height: 1.3; max-width: 34ch; margin: .6rem 0 1rem; color: #e8e8e8; }
-.find { position: relative; width: min(26rem, calc(100vw - 2 * var(--edge))); }
-.find label { display: block; font-weight: 700; font-size: 1rem; margin-bottom: .35rem; }
-.find input { width: 100%; height: 3.25rem; font: inherit; font-size: 1.125rem; color: var(--dark); background: #fff; border: 0; border-radius: 4px; padding: 0 1rem; }
-.find input::placeholder { color: #6a6a6a; }
+.go { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem .75rem; }
+.find { position: relative; width: min(24rem, calc(100vw - 2 * var(--edge))); }
+.find input { width: 100%; height: 3.25rem; font: inherit; font-size: 1.125rem; color: var(--light); background: #242424; border: 1px solid #858585; border-radius: 4px; padding: 0 1rem; caret-color: var(--amber); }
+.find input::placeholder { color: #b8b8b8; opacity: 1; }
+.find input:hover { border-color: #b0b0b0; }
+.find input:focus-visible { outline: 3px solid var(--amber); outline-offset: 0; border-color: transparent; }
+.ratebtn { display: inline-flex; align-items: center; justify-content: center; flex: none; height: 3.25rem; padding: 0 1.25rem; background: var(--amber); color: #151515; font-weight: 700; font-stretch: 78%; font-size: 1.125rem; text-decoration: none; border-radius: 4px; white-space: nowrap; }
+.ratebtn:hover { background: #fff; }
+.ratebtn:focus-visible { outline-color: #fff; }
+/* a picked route: Like and Dislike take the place of the rate button */
+.hv { margin: 0 0 1.6rem; }
+.hv[hidden] { display: none; }
+.hv-q { font-weight: 700; font-size: 1.125rem; margin-bottom: .45rem; }
+.hv-b { display: flex; gap: .6rem; width: min(24rem, 100%); }
+.hv-b button { flex: 1; display: flex; align-items: center; justify-content: center; gap: .55rem; height: 3rem; font-weight: 700; font-stretch: 78%; font-size: 1.125rem; color: #f4f4f4; background: #242424; border: 1px solid #d4d4d4; border-radius: 4px; cursor: pointer; }
+.hv-b svg { width: 1.125rem; height: 1.125rem; flex: none; fill: #f4f4f4; }
+.hv-b .down svg { transform: rotate(180deg); }
+.hv-b button:hover { border-color: #fff; background: #363636; }
+.hv-b button[aria-pressed="true"] { color: #151515; background: var(--amber); border-color: var(--amber); }
+.hv-b button[aria-pressed="true"] svg { fill: #151515; }
+.hv-e { margin-top: .4rem; font-size: .9375rem; color: #ff8a73; }
+.hv-e:empty { display: none; }
+.picked .ratebtn { display: none; }
+.picked .find input { height: 2.75rem; font-size: 1rem; }
+.picked .line { margin-bottom: .8rem; }
 .results { position: absolute; left: 0; right: 0; bottom: calc(100% + .4rem); max-height: min(17rem, 40svh); overflow-y: auto; background: var(--dark); color: var(--light); border: 1px solid #3d3d3d; border-radius: 4px; box-shadow: 0 8px 24px rgba(0,0,0,.5); z-index: 8; }
 .results li { display: grid; grid-template-columns: 3.2rem 1fr; gap: .5rem; align-items: baseline; padding: .55rem .9rem; min-height: 2.75rem; cursor: pointer; border-bottom: 1px solid #2c2c2c; }
 .results li:last-child { border-bottom: 0; }
 .results li .n { font-weight: 800; font-stretch: 70%; font-size: 1.35rem; line-height: 1; }
 .results li .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.results li[aria-selected="true"] { background: var(--amber); color: var(--dark); }
+.results li[aria-selected="true"] { background: #f4f4f4; color: #151515; }
 .results li.none { cursor: default; color: #b0b0b0; display: block; }
 .acts { display: flex; flex-wrap: wrap; gap: 0 1.5rem; margin-top: .3rem; }
 .acts[hidden], .controls[hidden], .zoom[hidden], .legend[hidden] { display: none; }
 .acts button { background: none; border: 0; padding: .55rem 0; min-height: 2.75rem; color: #e8e8e8; font-size: .9375rem; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; cursor: pointer; }
-.acts button:hover { color: var(--amber); }
+.acts button:hover { color: #fff; }
 
+/* not enough width for one row: the key gets its own row in the bar */
+@media (max-width: 1100px) {
+  :root { --ctl: 6rem; }
+  /* the big number reaches too far right here for the filter panel to open beside it, so the map buttons stay up top */
+  .zoom, .msws { top: 4.25rem; bottom: auto; }
+  .controls { flex-wrap: wrap; align-content: center; row-gap: 0; }
+  .legend { flex-basis: 100%; margin-left: 0; justify-content: space-between; }
+}
 @media (max-width: 700px) {
-  :root { --ctl: 3.5rem; }
+  :root { --ctl: 6.75rem; }
   .hdr { padding-top: .5rem; padding-bottom: .5rem; }
   .hdr .name { font-size: 1.1rem; }
   .hdr nav { column-gap: .8rem; font-size: .8125rem; }
@@ -125,21 +146,34 @@ canvas:focus-visible { outline: 3px solid var(--amber); outline-offset: -3px; }
   .controls { gap: .6rem; }
   .controls button { min-width: 4.4rem; padding: 0 .6rem; }
   .controls .time { min-width: 5.1rem; font-size: 1.1rem; }
-  .zoom { top: 5rem; }
-  .legend { top: 3.25rem; bottom: auto; left: var(--edge); right: var(--edge); flex-wrap: wrap; gap: 0 .6rem; font-size: .75rem; }
-  .legend a { flex-basis: 100%; }
-  .mfilt { top: 6rem; }
-  .msws { top: 9rem; }
+  .zoom, .msws { top: 3.5rem; bottom: auto; }
+  .legend { flex-wrap: wrap; gap: 0 1rem; }
+  .keys { flex-basis: 100%; justify-content: space-between; gap: .5rem; }
+  .legend a { padding: .35rem 0; }
+  .go { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: .6rem; }
+  .ratebtn { height: 3rem; }
+  .hv { margin-bottom: 1.1rem; }
+  .hv-b { width: 100%; }
   .figblock { left: 0; right: 0; padding: 1.75rem var(--edge) .9rem; }
-  .figblock::before { inset: 0; background: linear-gradient(to top, rgba(21,21,21,.92), rgba(21,21,21,.82) 70%, rgba(21,21,21,0)); -webkit-mask-image: none; mask-image: none; }
+  .figblock::before { inset: 0; background: linear-gradient(to top, rgba(21,21,21,.85), rgba(21,21,21,.55) 65%, rgba(21,21,21,0)); -webkit-mask-image: none; mask-image: none; }
   .fig { font-size: clamp(4.5rem, 24vw, 6.5rem); }
   .line { margin: .4rem 0 .6rem; font-size: 1rem; }
   .find { width: 100%; }
-  .find label { font-size: .9375rem; margin-bottom: .25rem; }
   .find input { height: 3rem; }
   .results { max-height: 13rem; }
   .acts { margin-top: 0; }
   .acts button { min-height: 2.5rem; padding: .4rem 0; }
+}
+/* short phones: search and button share a row, and the map buttons lie in a row, so the number stays clear of them */
+@media (max-width: 700px) and (max-height: 740px) {
+  .go { flex-direction: row; align-items: flex-end; gap: .5rem; }
+  .find { width: auto; flex: 1; min-width: 0; }
+  .find input { font-size: 1rem; padding: 0 .7rem; }
+  .ratebtn { padding: 0 .8rem; font-size: 1rem; }
+  .results { right: auto; width: calc(100vw - 2 * var(--edge)); }
+  .zoom { flex-direction: row; }
+  .msws { right: var(--edge); top: calc(3.5rem + 44px + .4rem); }
+  .picked .line { margin-bottom: .5rem; }
 }
 
 /* ---------- the analysis ---------- */
@@ -155,13 +189,11 @@ canvas:focus-visible { outline: 3px solid var(--amber); outline-offset: -3px; }
 .a-top h2:focus { outline: none; }
 .a-top h2 { font-size: clamp(1.9rem, 4.5vw, 3.5rem); max-width: 28ch; }
 .a-fact { margin-top: .9rem; font-size: clamp(1.25rem, 2.4vw, 1.75rem); font-weight: 600; line-height: 1.25; max-width: 36ch; }
+.a-city { padding-block: 1.5rem 1.25rem; }
+.a-foot { margin-top: .6rem; font-size: .9375rem; font-style: italic; }
 .a-rank { margin-top: .6rem; font-size: 1.125rem; max-width: 40ch; }
 .a-rank a { color: inherit; text-underline-offset: 3px; text-decoration-thickness: 2px; }
 .a-body { padding: 2.25rem var(--edge) 3.5rem; max-width: calc(72rem + 2 * var(--edge)); }
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 1.25rem 2rem; margin-bottom: 2.5rem; }
-.stats dt { color: var(--quiet); font-size: .9375rem; }
-.stats dd { font-weight: 800; font-stretch: 66%; font-size: clamp(2.5rem, 6vw, 4rem); line-height: 1; font-variant-numeric: tabular-nums; }
-.stats dd small { font-size: .9375rem; font-weight: 400; font-stretch: 100%; color: var(--quiet); display: block; margin-top: .3rem; line-height: 1.3; }
 .a-body h3 { font-size: clamp(1.6rem, 3vw, 2.25rem); margin-bottom: .4rem; }
 .a-body .sub { color: var(--quiet); max-width: 62ch; margin-bottom: 1.25rem; font-size: .9375rem; }
 .strip { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 3px; height: 11rem; align-items: end; border-bottom: 2px solid var(--ink); }
@@ -189,7 +221,7 @@ th:first-child, td:first-child { text-align: left; padding-left: 0; }
 thead th { font-weight: 600; color: var(--quiet); font-size: .875rem; border-bottom: 2px solid var(--ink); }
 td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
 .worst { margin-top: 2.75rem; }
-.worst .fine { margin: 0 0 1.75rem; }
+.worst .sub { margin-bottom: 1.75rem; }
 .hall { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: .5rem; align-items: end; }
 .hall > li { grid-column: 1 / -1; }
 .hall > li.pd { grid-row: 1; grid-column: auto; align-self: end; clip-path: inset(-4rem -1rem -6px -1rem); }
@@ -296,6 +328,9 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
 .rate .sub { color: var(--rq); max-width: 34ch; font-size: 1.0625rem; margin-bottom: 1.5rem; }
 .rate-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2.5rem; }
 .rate-pick, .rate-votes, .rate-stage { min-width: 0; }
+.rate-votes[hidden] { display: none; }
+#rate-h:focus { outline: none; }
+@media (max-width: 900px) { .rate-stage:has(.r-empty) { display: none; } }   /* one column: no need for an empty box */
 @media (min-width: 901px) {
   .rate-grid { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); grid-template-rows: auto 1fr; column-gap: 4.5rem; align-items: start; }
   .rate-pick { grid-column: 1; grid-row: 1; }
@@ -305,28 +340,32 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
   .rate-stage { grid-column: 2; grid-row: 1 / span 2; }
 }
 .rfind { position: relative; max-width: 26rem; }
-.rfind label { display: block; font-weight: 700; margin-bottom: .35rem; }
-.rfind input { width: 100%; height: 3.25rem; font: inherit; font-size: 1.125rem; color: var(--ink); background: var(--ground); border: 0; border-radius: 4px; padding: 0 1rem; }
+.rfind input { width: 100%; height: 3.25rem; font: inherit; font-size: 1.125rem; color: #151515; background: #fff; border: 1px solid #767676; border-radius: 4px; padding: 0 1rem; color-scheme: light; }
 .rfind input::placeholder { color: #6a6a6a; }
-.rlist { position: absolute; left: 0; right: 0; top: calc(100% + .35rem); max-height: 17rem; overflow-y: auto; background: var(--ground); color: var(--ink); border: 2px solid var(--ground); border-radius: 4px; box-shadow: 0 8px 24px rgba(0,0,0,.45); z-index: 10; }
-.rlist li { display: grid; grid-template-columns: 3.2rem 1fr; gap: .5rem; align-items: baseline; padding: .55rem .9rem; min-height: 2.75rem; cursor: pointer; border-bottom: 1px solid var(--line); }
+.rlist { position: absolute; left: 0; right: 0; top: calc(100% + .35rem); max-height: 17rem; overflow-y: auto; background: #fff; color: #151515; border: 1px solid #767676; border-radius: 4px; box-shadow: 0 8px 24px rgba(0,0,0,.3); z-index: 10; color-scheme: light; }
+.rlist li { display: grid; grid-template-columns: 3.2rem 1fr; gap: .5rem; align-items: baseline; padding: .55rem .9rem; min-height: 2.75rem; cursor: pointer; border-bottom: 1px solid #d4d4d4; }
 .rlist li:last-child { border-bottom: 0; }
 .rlist li .n { font-weight: 800; font-stretch: 70%; font-size: 1.35rem; line-height: 1; }
 .rlist li .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rlist li[aria-selected="true"] { background: var(--amber); color: #151515; }
-.rlist li.none { cursor: default; display: block; color: var(--quiet); }
+.rlist li.none { cursor: default; display: block; color: #595959; }
 .picks { margin-top: 1.25rem; }
 .picks p { color: var(--rq); font-size: .9375rem; }
-.picks ul { display: flex; flex-wrap: wrap; gap: 0 1.25rem; }
+.picks ul { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .5rem; margin-top: .5rem; }
 .picks button, .vrow button { color: inherit; background: none; border: 0; cursor: pointer; }
-.picks button { min-height: 2.75rem; min-width: 2.75rem; padding: 0 .1rem; font-weight: 800; font-stretch: 70%; font-size: 1.75rem; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
-.picks button:hover, .vrow button:hover { color: var(--amber); }
-@media (prefers-color-scheme: dark) { .picks button:hover, .vrow button:hover { color: inherit; text-decoration-color: var(--hot); } }
+.picks button { display: flex; flex-direction: column; align-items: center; gap: .3rem; width: 100%; padding: 0; }
+.picks .pn { display: flex; align-items: center; justify-content: center; min-width: 3.5rem; height: 2.75rem; padding: 0 .75rem; border: 1px solid #858585; border-radius: 4px; font-weight: 800; font-stretch: 70%; font-size: 1.5rem; line-height: 1; font-variant-numeric: tabular-nums; }
+@media (max-width: 480px) { .picks ul { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); } .picks .pn { width: 100%; min-width: 0; padding: 0; } }
+.picks button:hover .pn { border-color: currentColor; background: color-mix(in srgb, currentColor 14%, transparent); }
+.picks button[aria-pressed="true"] .pn { color: var(--ink); background: var(--ground); border-color: var(--ground); }   /* the route shown on the right */
+.vrow button:hover { color: var(--amber); }
+@media (prefers-color-scheme: dark) { .vrow button:hover { color: inherit; text-decoration-color: var(--hot); } }
+#rstage { max-width: 36.25rem; }   /* 580px: buttons, stats, comment box and comments share one right edge */
 .r-empty { color: var(--rq); font-size: 1.25rem; max-width: 22ch; padding-top: .5rem; }
-.r-id { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1.25rem; }
+.r-id { display: flex; flex-wrap: wrap; align-items: baseline; align-items: last baseline; gap: .25rem 1.25rem; }
 .r-num { font-weight: 800; font-stretch: 62%; font-size: clamp(5rem, 13vw, 9.5rem); line-height: .85; letter-spacing: -.01em; margin-left: -.03em; font-variant-numeric: tabular-nums; }
 .r-name { font-weight: 600; font-size: clamp(1.1875rem, 2vw, 1.5rem); line-height: 1.2; flex: 1 1 12rem; min-width: 0; text-wrap: balance; }
-.r-vote { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; margin-top: 1.75rem; }
+.r-vote { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; margin-top: .75rem; }
 .thumb { min-height: 4.5rem; min-width: 2.75rem; display: flex; align-items: center; justify-content: center; gap: .75rem; padding: 0 .75rem; color: inherit; background: none; border: 2px solid currentColor; border-radius: 4px; font-weight: 700; font-size: 1.25rem; cursor: pointer; }
 .thumb svg { width: 1.75rem; height: 1.75rem; flex: none; fill: currentColor; }
 .thumb.down svg { transform: rotate(180deg); }
@@ -334,11 +373,14 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
 .thumb[aria-pressed="true"] { color: #151515; border-color: transparent; }
 .thumb.up[aria-pressed="true"] { background: var(--amber); }
 .thumb.down[aria-pressed="true"] { background: var(--hot); }
-.r-verdict { margin-top: 1rem; min-height: 1.5em; font-size: 1.25rem; font-weight: 600; }
-#rbody::placeholder { color: #a8a8a8; opacity: 1; }
-.r-share { margin-top: 1.25rem; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; }
-.r-share button { min-height: 2.75rem; padding: 0 1rem; font-weight: 700; color: inherit; background: none; border: 2px solid currentColor; cursor: pointer; }
-.r-share span { color: var(--rq); font-size: .9375rem; }
+.r-verdict { margin-top: 1.5rem; min-height: 1.5em; font-size: 1.25rem; font-weight: 600; }
+@media (max-width: 480px) { .r-verdict { display: flex; align-items: flex-end; min-height: 3.2em; font-size: 1.125rem; } }   /* room for two lines, so the buttons stay put after a vote */
+#rbody::placeholder { color: #6a6a6a; opacity: 1; }
+.r-nm { flex: 1 1 12rem; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; align-items: last baseline; justify-content: space-between; column-gap: 1rem; }
+.r-share { min-height: 2.75rem; margin-block: -.6rem; padding: 0; font-size: .9375rem; color: var(--rq); background: none; border: 0; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.r-share:hover { color: inherit; }
+.r-shared { margin-top: .75rem; color: var(--rq); font-size: .9375rem; overflow-wrap: anywhere; }
+.r-shared:empty { display: none; }
 .r-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: 1.25rem 1.5rem; margin-top: 1.75rem; }
 .r-facts dt { color: var(--rq); font-size: .9375rem; }
 .r-facts dd { font-weight: 800; font-stretch: 66%; font-size: clamp(2rem, 3.4vw, 2.75rem); line-height: 1; font-variant-numeric: tabular-nums; }
@@ -353,7 +395,6 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
 .vrow .vl { font-variant-numeric: tabular-nums; color: var(--rq); font-size: .9375rem; white-space: nowrap; }
 .vrow .va { display: flex; gap: 0 .75rem; margin-left: auto; }
 .vrow .va button { min-height: 2.75rem; min-width: 2.75rem; padding: 0 .1rem; font-size: .9375rem; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; }
-.v-none { color: var(--rq); max-width: 32ch; }
 .vrow .vgap { width: 1.25rem; flex: none; }
 .vmine { flex: 1 0 100%; padding: 0 0 .7rem 1.85rem; }
 .vmh { color: var(--rq); font-size: .8125rem; }
@@ -375,9 +416,6 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
 .fi .fb { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-size: .9375rem; line-height: 1.3; color: #f4f4f4; }
 .fi .ft { grid-column: 2; margin-top: .1rem; font-size: .8125rem; color: #b8b8b8; }
 .feed-none { font-size: .9375rem; line-height: 1.35; color: #e8e8e8; max-width: 28ch; }
-.feed-cta { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem; margin-top: .7rem; font-size: .875rem; color: #c9c9c9; }
-.feed-cta a { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 1.1rem; background: var(--amber); color: #151515; font-weight: 700; font-stretch: 78%; font-size: 1.0625rem; text-decoration: none; border-radius: 3px; }
-.feed-cta a:hover { background: #fff; }
 .rw li { border-bottom: 1px solid var(--line); }
 .rw button { width: 100%; min-height: 3.5rem; display: grid; grid-template-columns: 4rem minmax(0, 1fr) auto; column-gap: 1rem; align-items: baseline; padding: .7rem 0; text-align: left; color: inherit; background: none; border: 0; cursor: pointer; font: inherit; }
 .rw .rn { grid-row: 1 / span 2; font-weight: 800; font-stretch: 66%; font-size: 2.25rem; line-height: 1; font-variant-numeric: tabular-nums; }
@@ -388,9 +426,8 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
 .pv-sec { background: var(--cell); }
 .pv-sec h3 { font-size: clamp(1.6rem, 3vw, 2.25rem); margin-bottom: .4rem; }
 .pv-sec .sub { color: var(--quiet); }
-.pv-h, .rw li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 5rem; }
-.pv-h { margin-top: 2rem; }
-.pv-h h4 { font-size: 1.25rem; font-weight: 700; font-stretch: 78%; padding-bottom: .6rem; border-bottom: 2px solid var(--ink); }
+#riders { margin-top: 1.25rem; }
+.rw li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 5rem; }
 .rw li { border-bottom: 0; align-items: stretch; }
 .rw li > button { border-bottom: 1px solid var(--line); }
 .rw li > button { align-content: center; }
@@ -400,20 +437,22 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
 .rwn { color: var(--quiet); font-size: .9375rem; }
 .lk[aria-pressed="true"] { font-weight: 700; text-decoration: none; }
 @media (max-width: 800px) {
-  .pv-h, .rw li { grid-template-columns: minmax(0, 1fr); }
+  .rw li { grid-template-columns: minmax(0, 1fr); }
   .rw li > button { border-bottom: 0; }
   .rwc { padding: 0 0 .9rem 5rem; }
 }
-.picks ul { align-items: flex-start; }
-.picks button { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; text-decoration: none; }
-.picks .pn { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; line-height: 1.5; }
-.picks button small { font-size: .75rem; font-weight: 400; font-stretch: 100%; color: var(--rq); text-decoration: none; margin-top: -.1rem; }
-.picks button { text-align: left; }
+@media (max-width: 600px) {   /* votes go under the name so the name keeps its width */
+  .rw button { grid-template-columns: 4rem minmax(0, 1fr); }
+  .rw .rn { grid-row: 1 / span 3; }
+  .rw .vt { grid-column: 2; text-align: left; }
+}
+.picks button small { font-size: .75rem; font-weight: 400; font-stretch: 100%; color: var(--rq); }
 .dm { position: absolute; z-index: 3; inset: 0; overflow: hidden; pointer-events: none; }
 .dm span { position: absolute; left: 0; white-space: nowrap; font-size: 1.25rem; font-weight: 600; line-height: 1; color: #f4f4f4; text-shadow: 0 0 6px #151515, 0 0 2px #151515, 0 1px 10px rgba(21,21,21,.9); will-change: transform; }
 .dm b.in { margin: 0; }
 .dm b { font-weight: 800; font-stretch: 66%; font-size: 1.5rem; color: var(--amber); margin-right: .55rem; font-variant-numeric: tabular-nums; }
-.feed.dm-on { top: 9.25rem; }
+/* while comments drift, the list is only there for screen readers, so the block takes no room */
+.feed.dm-on { width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
 .feed.dm-on .feed-h { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .feed.dm-on .feed-list, .feed.dm-on .feed-none { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 @keyframes fin { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
@@ -430,23 +469,24 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
 .adm { grid-column: 1 / -1; font-size: .9375rem; font-variant-numeric: tabular-nums; }
 .adm ul { list-style: none; margin: .4rem 0; padding: 0; max-height: 10rem; overflow-y: auto; }
 .adm button { min-height: 2.5rem; padding: 0; background: none; border: 0; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
-.r-tot { margin-top: .9rem; font-size: 1.125rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.r-tot { margin-top: .75rem; color: var(--rq); font-size: .9375rem; font-variant-numeric: tabular-nums; }
+.r-tot:empty { display: none; }
 .r-msg, .r-cerr { min-height: 1.5em; margin-top: .4rem; color: var(--rerr); font-size: .9375rem; }
 .r-msg:empty { min-height: 0; margin: 0; }
 .r-cerr.ok { color: inherit; }
 .r-offline { margin-top: 1.5rem; max-width: 36ch; font-size: 1.125rem; line-height: 1.35; }
-.r-talk { margin-top: 2.75rem; max-width: 34rem; }
+.r-talk { margin-top: 2.25rem; }
 .r-talk h4 { margin-bottom: .75rem; }
-.r-form label { display: block; font-weight: 700; margin-bottom: .35rem; }
-.r-form textarea { display: block; width: 100%; min-height: 6.5rem; resize: vertical; font: inherit; font-size: 1.0625rem; line-height: 1.4; color: var(--ink); background: var(--ground); border: 0; border-radius: 4px; padding: .7rem 1rem; }
+.r-form textarea { display: block; width: 100%; min-height: 6.5rem; resize: vertical; font: inherit; font-size: 1.0625rem; line-height: 1.4; color: #151515; background: #fff; border: 1px solid #767676; border-radius: 4px; padding: .7rem 1rem; color-scheme: light; }
 .r-formrow { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-top: .6rem; }
 .r-post { min-height: 2.75rem; min-width: 6rem; padding: 0 1.5rem; color: #151515; background: var(--amber); border: 0; border-radius: 4px; font-weight: 700; cursor: pointer; }
 .r-post:disabled { opacity: .5; cursor: default; }
 .r-count { margin-left: auto; color: var(--rq); font-size: .9375rem; font-variant-numeric: tabular-nums; }
 .r-count.over { color: var(--rerr); font-weight: 700; }
 .r-rule { color: var(--rq); font-size: .9375rem; }
+@media (max-width: 480px) { .r-rule { order: 1; flex-basis: 100%; } }
 /* about four comments tall, then it scrolls, so a busy route never stretches the section */
-.clist { margin-top: 1.25rem; max-height: 23rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; scrollbar-width: thin; padding-right: 1rem; }
+.clist { margin-top: 1.25rem; max-height: 23rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .crow { display: grid; gap: .2rem; padding: .85rem 0; border-bottom: 1px solid var(--rline); }
 .cb { overflow-wrap: anywhere; font-size: 1.0625rem; line-height: 1.4; }
 .cm { display: flex; align-items: center; gap: 1rem; color: var(--rq); font-size: .875rem; }
@@ -462,9 +502,9 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
 .sec-in { max-width: 72rem; margin: 0 auto; }
 .ghost { background: #0b0b0b; color: var(--light); padding-top: 4.5rem; padding-bottom: 4.5rem; }
 .ghost h3 { font-size: clamp(1.6rem, 3vw, 2.25rem); margin-bottom: 1.25rem; }
-.g-lead { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1.75rem; }
+.g-lead { display: flex; flex-wrap: wrap; align-items: baseline; align-items: last baseline; gap: .25rem 1.75rem; }
 .g-big { font-weight: 800; font-stretch: 62%; font-size: clamp(4.5rem, 14vw, 9rem); line-height: .85; color: var(--hot); font-variant-numeric: tabular-nums; }
-.g-lead p { font-size: clamp(1.25rem, 2.2vw, 1.625rem); line-height: 1.25; max-width: 30ch; font-weight: 600; }
+.g-lead p { font-size: clamp(1.25rem, 2.2vw, 1.625rem); line-height: 1.25; max-width: 40ch; text-wrap: balance; font-weight: 600; }
 .g-none { font-size: clamp(1.25rem, 2.2vw, 1.625rem); line-height: 1.25; max-width: 30ch; font-weight: 600; }
 .gstrip { display: flex; gap: 3px; height: 3.5rem; margin-top: 2.25rem; }
 .gstrip span { display: block; min-width: 6px; }
@@ -477,11 +517,10 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
 .gkey dd { font-weight: 800; font-stretch: 66%; font-size: 1.75rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .gkey dd small { font-size: .875rem; font-weight: 400; font-stretch: 100%; color: #b0b0b0; margin-left: .35rem; }
 .g-def { margin-top: 2rem; max-width: 62ch; color: #e8e8e8; }
-.g-caveat { margin-top: .6rem; max-width: 62ch; color: #b0b0b0; font-size: .9375rem; }
 .pipe-sec { background: var(--cell); }
 .pipe-sec h3 { font-size: clamp(1.6rem, 3vw, 2.25rem); margin-bottom: .4rem; }
 .pipe { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2rem 1.75rem; margin-top: 2rem; }
-.pipe .fact { display: block; font-weight: 800; font-stretch: 66%; font-size: clamp(2rem, 3.4vw, 3rem); line-height: 1.05; margin: .15rem 0 .5rem; font-variant-numeric: tabular-nums; }
+.pipe .fact { display: block; font-weight: 800; font-stretch: 66%; font-size: clamp(2rem, 3.4vw, 2.5rem); line-height: 1.05; margin: .15rem 0 .5rem; font-variant-numeric: tabular-nums; }
 .pipe p { font-size: 1rem; line-height: 1.45; }
 .pipe-end { margin-top: 2.25rem; max-width: 62ch; }
 .pipe-end a { display: inline-block; padding: .5rem 0; font-weight: 700; text-underline-offset: 4px; text-decoration-thickness: 2px; }
@@ -520,6 +559,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
   .hall > li.p1 { order: 1; } .hall > li.p2 { order: 2; } .hall > li.p3 { order: 3; }
   .hall > li:nth-child(4) { grid-row: auto; order: 4; }
   .hall > li { order: 5; }
+  .hall > li:nth-child(n+6) { display: none; }   /* phones stop at five */
   .hall .stand { padding-bottom: .5rem; }
   .hall .pd .rn { font-size: 4rem; }
   .hall .blk { height: 3.25rem; width: calc(var(--r) * 100%); padding: .4rem .8rem; font-size: 2.5rem; }
@@ -536,14 +576,23 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
   <div class="figblock" id="figblock">
     <h1 class="fig" id="fig"><span class="num" id="bignum">&ndash;</span><span class="unit">min late</span></h1>
     <p class="line" id="line">Loading the latest day.</p>
+    <div class="hv" id="hv" hidden>
+      <p class="hv-q" id="hv-q"></p>
+      <div class="hv-b" id="hv-b" role="group"><button type="button" data-hv="1" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg>Like</button><button type="button" class="down" data-hv="-1" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg>Dislike</button></div>
+      <p class="sr-only" id="hv-t" role="status"></p>
+      <p class="hv-e" id="hv-e" role="alert"></p>
+    </div>
+    <div class="go">
     <form class="find" id="find" role="search" autocomplete="off">
-      <label for="q">Find your route</label>
-      <input id="q" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="results" placeholder="Route number or name" spellcheck="false" enterkeyhint="go">
+      <label class="sr-only" for="q">Find your route</label>
+      <input id="q" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="results" placeholder="Find your route" spellcheck="false" enterkeyhint="go">
       <ul class="results" id="results" role="listbox" aria-label="Matching routes" hidden></ul>
       <p class="sr-only" id="status" role="status" aria-live="polite"></p>
     </form>
+    <a class="ratebtn" id="ratebtn" href="#rate">Rate your route</a>
+    </div>
     <div class="acts" id="acts" hidden>
-      <button type="button" data-act="clear">Back to downtown</button>
+      <button type="button" data-act="clear"><span aria-hidden="true">&larr; </span>All routes</button>
       <button type="button" data-act="breakdown">See the full breakdown</button>
     </div>
   </div>
@@ -553,13 +602,11 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     <h2 class="feed-h" id="feed-h">What riders are saying</h2>
     <ul class="feed-list" id="feed-list"></ul>
     <p class="feed-none" id="feed-none" hidden></p>
-    <p class="feed-cta"><a href="#rate">Rate your route</a><span id="feed-count"></span></p>
   </aside>
 
   <div class="mapcol" id="mapcol">
     <canvas id="stage" role="application" tabindex="0" aria-label="Map of Ottawa's bus and O-Train routes drawn from OC Transpo route shapes, with dots moving along them coloured by how late each route ran at that hour. Dot positions are illustrative."></canvas>
     <div class="tip" id="tip" hidden></div>
-    <button type="button" class="mfilt" id="mfilt" aria-expanded="false" aria-controls="msw">Filter routes</button>
     <div class="msws" id="msw" role="group" aria-label="Routes on the map">
       <p class="mlol" id="mlol" hidden>lol, imagine going to uottawa</p>
       <label class="msw"><input type="checkbox" role="switch" class="mstu" data-campus="cu"><span class="trk" aria-hidden="true"></span>I'm a Carleton student</label>
@@ -567,21 +614,24 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
       <label class="msw"><input type="checkbox" role="switch" id="sw-far" checked><span class="trk" aria-hidden="true"></span>Outer suburbs</label>
       <label class="msw"><input type="checkbox" role="switch" id="sw-school"><span class="trk" aria-hidden="true"></span>School routes</label>
     </div>
-    <div class="legend" id="legend" aria-hidden="true">
-      <span><i style="background:#e8e8e8"></i>Under 2 min late</span>
-      <span><i style="background:#ffb81c"></i>2 to 5 min</span>
-      <span><i style="background:#ff5a3c"></i>Over 5 min</span>
-      <a href="#about" tabindex="-1">Dot positions are illustrative</a>
-    </div>
-    <div class="zoom" id="zoom" role="group" aria-label="Map zoom">
+    <div class="zoom" id="zoom" role="group" aria-label="Map controls">
       <button type="button" id="zin" aria-label="Zoom in">+</button>
       <button type="button" id="zout" aria-label="Zoom out">&minus;</button>
       <button type="button" id="zhome" aria-label="Back to downtown"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 9.5 10 3l7 6.5M5 8.5V17h3.5v-5h3v5H15V8.5"/></svg></button>
+      <button type="button" id="mfilt" aria-label="Filter routes" title="Filter routes" aria-expanded="false" aria-controls="msw"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4h14l-5.5 6.5V16l-3-1.5v-4z"/></svg></button>
     </div>
     <div class="controls" id="controls">
       <button id="play" type="button">Pause</button>
       <span class="time" id="time" aria-live="off">5:00 p.m.</span>
       <input id="scrub" type="range" min="0" max="1439" step="1" value="1020" aria-label="Time of day in the replay">
+      <div class="legend" id="legend">
+        <div class="keys" aria-hidden="true">
+          <span><i style="background:#e8e8e8"></i>Under 2 min late</span>
+          <span><i style="background:#ffb81c"></i>2 to 5 min</span>
+          <span><i style="background:#ff5a3c"></i>Over 5 min</span>
+        </div>
+        <a href="#about">Dot positions are illustrative</a>
+      </div>
     </div>
   </div>
 </section>
@@ -597,7 +647,6 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     <p>Not affiliated with the City of Ottawa or OC Transpo. Uses OC Transpo open data under the City of Ottawa Open Data licence. Nothing here is an official statistic.</p>
     <div class="links">
       <a href="/how-we-measure.html">How we measure, in detail</a>
-      <a href="https://github.com/jesthanpham/noseetranspo" target="_blank" rel="noopener">GitHub</a>
     </div>
   </div>
 </footer>
@@ -622,7 +671,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
   var canvas = $("stage"), ctx = canvas.getContext("2d");
   var base = document.createElement("canvas"), bctx = base.getContext("2d");
   var lbl = document.createElement("canvas"), lctx = lbl.getContext("2d");   // station names, drawn over the dots
-  var state = { routes: [], byNum: {}, extra: [], stations: [], hourTot: [], dayTot: {}, days: 3, sel: null, back: null, risen: false, t: 1020, playing: false, W: 0, H: 0, dpr: 1, bounds: null, scale: 1, ox: 0, oy: 0, cam: { k: 1, tx: 0, ty: 0 }, cs: 1, cox: 0, coy: 0, anim: null, mode: "home", dirty: false, usedBtn: false, dragged: false, tpOn: false, homeK: 1, home: null, tapZoomAt: 0, lat0: 45.4, lon0: 0, noShape: 0, R: 3, hide: [], vis: true, summary: null, hs: [], ranked: [], lastMin: -1 };
+  var state = { routes: [], byNum: {}, extra: [], stations: [], hourTot: [], dayTot: {}, days: 3, sel: null, back: null, risen: false, t: 1020, playing: false, W: 0, H: 0, dpr: 1, bounds: null, scale: 1, ox: 0, oy: 0, cam: { k: 1, tx: 0, ty: 0 }, cs: 1, cox: 0, coy: 0, anim: null, mode: "home", dirty: false, dragged: false, home: null, tapZoomAt: 0, lat0: 45.4, lon0: 0, noShape: 0, R: 3, hide: [], vis: true, summary: null, hs: [], ranked: [], lastMin: -1 };
 
   function hashStr(s) { var h = 2166136261; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
   function rng(seed) { var a = seed >>> 0; return function () { a = (a + 0x6D2B79F5) >>> 0; var t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -636,8 +685,10 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
   function dayName(iso) { return new Date(iso + "T12:00:00").toLocaleDateString("en-CA", { weekday: "short", month: "short", day: "numeric" }); }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function colorFor(late) { return late > 5 ? "#ff5a3c" : late > 2 ? "#ffb81c" : "#e8e8e8"; }
+  function numColor(v) { v = Math.round(v * 10) / 10; return v > 5 ? "#ff5a3c" : v >= 2 ? "#ffb81c" : "#e8e8e8"; }   // by the number as shown
   function norm(s) { return String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
-  function plain(rt) { return rt.name.indexOf(rt.num + " ") === 0 ? rt.name.slice(rt.num.length + 1) : rt.name; }
+  function raw(rt) { return rt.name.indexOf(rt.num + " ") === 0 ? rt.name.slice(rt.num.length + 1) : rt.name; }
+  function plain(rt) { return raw(rt).replace(/ <> /g, " to "); }
 
   // ---- geometry (same as the replay prototype) ----
   function toM(lon, lat) { return [(lon - state.lon0) * 111320 * Math.cos(state.lat0 * Math.PI / 180), (state.lat0 - lat) * 110540]; }
@@ -672,7 +723,11 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     state.lon0 = (b[0] + b[2]) / 2; state.lat0 = (b[1] + b[3]) / 2;
     var tl = toM(b[0], b[3]), br = toM(b[2], b[1]);
     state.bounds = [tl[0], tl[1], br[0], br[1]];
-    state.days = Math.max(1, (summary.meta && summary.meta.days_collected) || 3);
+    // Hourly numbers only cover complete days (route_hour.sql), so count those, not every day collected.
+    var fullDates = {};
+    Object.keys(routesJson).forEach(function (k) { (routesJson[k].days || []).forEach(function (d) { if (d.complete) fullDates[d.service_date] = 1; }); });
+    state.days = Math.max(1, Object.keys(fullDates).length);
+    state.fullDates = Object.keys(fullDates);
     for (var h = 0; h < 24; h++) state.hourTot.push({ arr: 0, wsum: 0 });
     Object.keys(routesJson).forEach(function (k) {
       var r = routesJson[k], byHour = {};
@@ -746,10 +801,10 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
   function rel(el, cr) { var r = el.getBoundingClientRect(); return [r.left - cr.left, r.top - cr.top, r.right - cr.left, r.bottom - cr.top]; }
   function freeRect(cr, clear) {
     var W = state.W, narrow = narrowMQ.matches, pad = 12;
-    var ctl = rel($("controls"), cr), leg = rel($("legend"), cr), hd = rel($("hdr"), cr), fb = rel($("figblock"), cr);
+    var ctl = rel($("controls"), cr), hd = rel($("hdr"), cr), fb = rel($("figblock"), cr);
     var x0 = pad, x1 = W - pad, y0, y1 = ctl[1] - 6;
-    if (narrow) { y0 = leg[3] + 6; y1 = fb[1] + 14; }
-    else { y0 = hd[3] + 4; y1 = leg[1] - 6; x0 = Math.max(pad, fb[2] * 0.5); if (clear && W - fb[2] - 4 > W * 0.45) x0 = fb[2] + 4; }
+    if (narrow) { y0 = hd[3] + 6; y1 = fb[1] + 14; }
+    else { y0 = hd[3] + 4; y1 = ctl[1] - 6; x0 = Math.max(pad, fb[2] * 0.5); if (clear && W - fb[2] - 4 > W * 0.45) x0 = fb[2] + 4; }
     return [x0, y0, x1, y1];
   }
 
@@ -757,10 +812,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
   function applyCam(c) {
     state.cam = { k: c.k, tx: c.tx, ty: c.ty };
     state.cs = state.scale * c.k; state.cox = state.ox * c.k + c.tx; state.coy = state.oy * c.k + c.ty;
-    var on = touchPanOn(); if (on !== state.tpOn) { state.tpOn = on; canvas.style.touchAction = on ? "none" : "pan-y"; }
   }
-  // One finger moves the map only once it is zoomed in past the home view or the zoom buttons were used; otherwise it scrolls the page.
-  function touchPanOn() { return state.usedBtn || state.cam.k > state.homeK * 1.05; }
   function kMax() { return Math.max(1, MAX_PXM / (state.scale || 1)); }
   function homeCam() {
     var hb = state.home; if (!hb || !state.W || !state.scale) return IDENT;
@@ -806,11 +858,11 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
   function targetCam(rt) {
     if (!rt || !rt.has || !state.W) return IDENT;
     var cr = canvas.getBoundingClientRect(), W = state.W, narrow = narrowMQ.matches, ins = narrow ? 18 : 36;
-    var hd = rel($("hdr"), cr), leg = rel($("legend"), cr), fb = rel($("figblock"), cr), ctl = rel($("controls"), cr);
+    var hd = rel($("hdr"), cr), fb = rel($("figblock"), cr), ctl = rel($("controls"), cr);
     var rects = [];
-    if (narrow) rects.push([ins, leg[3] + 8 + ins * 0.5, W - ins, fb[1] + 14 - ins * 0.5]);
+    if (narrow) rects.push([ins, hd[3] + 8 + ins * 0.5, W - ins, fb[1] + 14 - ins * 0.5]);
     else {
-      var top = hd[3] + 8, bot = leg[1] - 8;
+      var top = hd[3] + 8, bot = ctl[1] - 8;
       rects.push([fb[2] + 8 + ins, top + ins, W - 12 - ins, bot - ins]);
       rects.push([12 + ins, top + ins, W - 12 - ins, fb[1] + 20 - ins]);
     }
@@ -840,10 +892,9 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
   function updateHide(cr) {
     cr = cr || canvas.getBoundingClientRect();
     fitFeed();
-    state.hide = [rel($("figblock"), cr), rel($("legend"), cr), rel($("hdr"), cr), rel($("controls"), cr), rel($("zoom"), cr)].map(function (r) { return [r[0] - 10, r[1] - 8, r[2] + 10, r[3] + 8]; });
+    state.hide = [rel($("figblock"), cr), null, rel($("hdr"), cr), rel($("controls"), cr), rel($("zoom"), cr)].map(function (r) { return r ? [r[0] - 10, r[1] - 8, r[2] + 10, r[3] + 8] : [0, 0, 0, 0]; });
     var fdEl = $("feed");
-    if (!fdEl.hidden && !fdEl.classList.contains("off") && !feedBand()) { var fr = rel(fdEl, cr); state.hide.push([fr[0], fr[1] - 8, fr[2] + 10, fr[3] + 8]); } else state.hide.push([0, 0, 0, 0]);
-    if (state.W && state.scale) state.homeK = homeCam().k;
+    if (!fdEl.hidden && !fdEl.classList.contains("off") && !fdEl.classList.contains("dm-on") && !feedBand()) { var fr = rel(fdEl, cr); state.hide.push([fr[0], fr[1] - 8, fr[2] + 10, fr[3] + 8]); } else state.hide.push([0, 0, 0, 0]);
   }
 
   function resize() {
@@ -935,13 +986,9 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     bctx.strokeStyle = "rgba(255,255,255," + (hl ? .32 : .78) + ")"; bctx.lineWidth = 2.8; strokePaths(bctx, railPaths);
     if (hl) {
       bctx.strokeStyle = "rgba(21,21,21,.85)"; bctx.lineWidth = 6.5; strokePaths(bctx, sel.paths);
-      bctx.strokeStyle = "#ffb81c"; bctx.lineWidth = 3.6; strokePaths(bctx, sel.paths);
+      bctx.strokeStyle = numColor(sel.late); bctx.lineWidth = 3.6; strokePaths(bctx, sel.paths);
     }
     if (!state.hide.length) state.hide = [[0, 0, 0, 0]];
-    var fbr = state.hide[0];
-    var sg = bctx.createLinearGradient(fbr[0], 0, fbr[2] + 60, 0);
-    sg.addColorStop(0, "rgba(21,21,21,.8)"); sg.addColorStop(.7, "rgba(21,21,21,.6)"); sg.addColorStop(1, "rgba(21,21,21,0)");
-    bctx.fillStyle = sg; bctx.fillRect(fbr[0], fbr[1] - 30, fbr[2] + 60 - fbr[0], fbr[3] - fbr[1] + 30);
     var fd = state.hide[5];
     if (fd && fd[2] > fd[0]) {
       var sg2 = bctx.createLinearGradient(fd[0], 0, fd[2] + 40, 0);
@@ -1003,7 +1050,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
         if (lg && it[0] > lg[0] && it[0] < lg[2] && it[1] > lg[1] && it[1] < lg[3]) return;
         if (zm && it[0] > zm[0] && it[0] < zm[2] && it[1] > zm[1] && it[1] < zm[3]) return;
         var under = (it[0] > fb[0] && it[0] < fb[2] + 40 && it[1] > fb[1] - 20 && it[1] < fb[3]) || (it[0] > fdd[0] && it[0] < fdd[2] + 30 && it[1] > fdd[1] && it[1] < fdd[3]);
-        ctx.globalAlpha = a * alp[c] * it[2] * (under ? .25 : 1); ctx.beginPath(); ctx.arc(it[0], it[1], rad[c], 0, 6.2832); ctx.fill(); });
+        ctx.globalAlpha = a * alp[c] * it[2] * (under ? .45 : 1); ctx.beginPath(); ctx.arc(it[0], it[1], rad[c], 0, 6.2832); ctx.fill(); });
     });
     selDots.forEach(function (d) { ctx.globalAlpha = d[0][2]; ctx.fillStyle = d[1]; ctx.beginPath(); ctx.arc(d[0][0], d[0][1], R * 2, 0, 6.2832); ctx.fill(); ctx.strokeStyle = "#151515"; ctx.lineWidth = 1.8; ctx.stroke(); });
     ctx.globalAlpha = 1;
@@ -1044,9 +1091,10 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
         updateHide(); drawBase(); draw();
       });
     });
-    $("mfilt").addEventListener("click", function () {
-      var open = $("msw").classList.toggle("open"); this.setAttribute("aria-expanded", open ? "true" : "false");
-    });
+    function showFilt(open) { $("msw").classList.toggle("open", open); $("mfilt").setAttribute("aria-expanded", open ? "true" : "false"); }
+    $("mfilt").addEventListener("click", function () { showFilt(!$("msw").classList.contains("open")); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && $("msw").classList.contains("open")) { showFilt(false); $("mfilt").focus(); } });
+    document.addEventListener("click", function (e) { if (!e.target.closest("#msw, #mfilt")) showFilt(false); });
     $("sw-far").addEventListener("change", function () { state.far = this.checked; drawBase(); draw(); });
   }
   function setPlaying(p) { state.playing = p; $("play").textContent = p ? "Pause" : "Play"; }
@@ -1077,6 +1125,8 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     var el = $("bignum");
     if (bigAnim) cancelAnimationFrame(bigAnim);
     clearTimeout(bigTimer);
+    // Same colours as the legend under the map, going by the number as shown (1.98 reads "2.0", so it is amber).
+    el.style.color = numColor(v);
     if (reduce || !window.requestAnimationFrame || typeof v !== "number") { bigNow = v; el.textContent = fmt1(v); return; }
     var from = bigNow, t0 = null, dur = 800;
     function step(ts) {
@@ -1093,6 +1143,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
   function renderFirst() {
     var rt = state.sel, L = state.summary.latest;
     $("acts").hidden = !rt;
+    heroVote();
     feedScopeChanged();
     if (!rt) {
       setBig(L.avg_min_late);
@@ -1150,7 +1201,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     renderFirst(); renderAnalysis(null); updateHide();
     flyTo(homeCam(), CAM_MS, "home");
     drawBase(); draw();
-    $("status").textContent = "Back to downtown.";
+    $("status").textContent = "Showing all routes.";
     if (focusSearch && !narrowMQ.matches) $("q").focus({ preventScroll: true });
   }
   // Click on open map or Esc: drop the selection and fly back to the view from before the route was picked.
@@ -1192,12 +1243,12 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     var sent = worst !== null && worst !== best
       ? '<p>Among hours with at least ' + MIN_RANK_ARR + ' arrivals, <b>' + h12(worst) + '</b> ran latest at ' + fmt1(rows[worst].late) + ' min late. <b>' + h12(best) + '</b> ran closest to on time at ' + fmt1(rows[best].late) + ' min late.</p>'
       : '<p>No two hours have enough arrivals to compare.</p>';
-    return '<h3>Late by the hour</h3><p class="sub">Average minutes late across all routes, for each hour of the day. It averages the ' + state.days + ' days collected so far. Pick an hour to replay it on the map.</p>' +
+    return '<h3>Late by the hour</h3><p class="sub">Average minutes late across all routes, for each hour of the day. It averages the ' + state.days + (state.days === 1 ? ' complete day' : ' complete days') + ' collected so far. Pick an hour to replay it on the map.</p>' +
       '<div class="hchart"><ol class="strip">' + bars + '</ol><ol class="hours" aria-hidden="true">' + ticks + '</ol></div><div class="hl">' + sent + '</div>' +
-      '<p class="fine">Grey dashed bars had fewer than ' + MIN_RANK_ARR + ' arrivals across the city, too few to compare. The heavy outline marks the latest hour and the one closest to on time among the rest.</p>';
+      (rows.some(function (r) { return r.late !== null && !r.ranked; }) ? '<p class="fine">Grey dashed bars had fewer than ' + MIN_RANK_ARR + ' arrivals across the city, too few to compare.</p>' : '');
   }
   // L is the latest day, C the newest day whose missed buses could be counted. Usually the same day.
-  function ghostHtml(L, C, M) {
+  function ghostHtml(L, C) {
     var open = '<section class="sec ghost" id="ghosts"><div class="sec-in"><h3>Buses that never showed up</h3>', end = '</div></section>';
     if (!C || C.trip_counts_reliable !== true || C.ghost_trips == null || C.canceled_trips == null || !C.scheduled_trips) {
       return open + '<p class="g-none">Not enough data to count them on ' + esc(longDate(L.service_date)) + '.</p>' + end;
@@ -1213,15 +1264,16 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
       '<div class="gstrip" role="img" aria-label="Of ' + nf(tot) + ' scheduled trips: ' + nf(ok) + ' showed up, ' + nf(g) + ' never showed up, ' + nf(c) + ' were cancelled' + (u ? ', ' + nf(u) + ' unknown because of a gap in our data' : "") + '.">' +
       parts.map(function (p) { return '<span class="' + p[0] + '" style="flex:' + p[2] + ' 1 0"></span>'; }).join("") + '</div>' +
       '<dl class="gkey">' + parts.map(function (p) { return '<div><dt><i class="' + p[0] + '"></i>' + p[1] + '</dt><dd>' + nf(p[2]) + '<small>' + pct1(p[2] / tot) + '</small></dd></div>'; }).join("") + '</dl>' +
-      '<p class="g-def">A never-showed trip is one that was scheduled, had no bus position all day and had no cancellation notice. Cancelled trips are counted apart. Buses only: OC Transpo\'s live feed has no train positions.</p>' +
-      '<p class="g-caveat">Still being checked: a bus with its tracker off would also land here, and this is only ' + M.days_collected + ' days of data.</p>' + end;
+      '<p class="g-def">Scheduled, not cancelled, and no bus position all day. A bus with its tracker off would count too, so this is still being checked. Trains aren\'t in the live feed, so it\'s buses only.</p>' + end;
   }
-  function pipeHtml(L, M) {
+  // How many complete days sit in a date range (dates are YYYY-MM-DD, so they compare as text).
+  function completeDays(from, to) { return state.fullDates.filter(function (d) { return d >= from && d <= to; }).length; }
+  function pipeHtml(M) {
     var missed = (100 - M.uptime_pct * 100).toFixed(1);
     var steps = [
       ["Every minute", "A script on AWS Lambda grabs OC Transpo's live feed of where every bus is."],
-      ["Saved", "The raw file goes straight into S3, untouched. If the math turns out wrong, any day can be rebuilt from it. " + M.days_collected + " days are in there so far."],
-      ["Next morning", "GitHub Actions runs the daily job. The feed only has GPS positions, so Python figures out when each bus reached each stop. That was " + nf(L.arrivals) + " arrivals on the latest day."],
+      ["Saved", "The raw file goes straight into S3, untouched. If the math turns out wrong, any day can be rebuilt from it."],
+      ["Next morning", "GitHub Actions runs the daily job. The feed only has GPS positions, so Python figures out when each bus reached the stops that have a set time on the schedule."],
       ["Loaded", "Those arrivals go into BigQuery, and SQL works out the averages on this page."],
       ["Checked", DBT_TESTS + " dbt tests run on the numbers. If one fails, the page doesn't update."]
     ];
@@ -1234,8 +1286,9 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
   function renderAnalysis(rt) {
     var el = $("analysis"), L = state.summary.latest, M = state.summary.meta, html;
     var worstList = state.hs.slice(0, 10), hs0 = state.hs[0];
+    var hsDays = completeDays(hs0.from_date, hs0.to_date);
     var PL = ["worst", "second worst", "third worst"], PN = ["1", "2", "3"], top0 = worstList[0] ? worstList[0].avg_min_late : 1;
-    var worstHtml = '<div class="worst"><h3>Hall of Shame</h3><p class="sub">Average minutes late, ' + esc(shortDate(hs0.from_date)) + ' to ' + esc(shortDate(hs0.to_date)) + '. Pick one to see it on the map.</p><p class="fine">Block height is minutes late.</p><ol class="hall' + (reduce ? ' up' : '') + '" id="hall" role="list">' +
+    var worstHtml = '<div class="worst"><h3>Hall of Shame</h3><p class="sub">Average minutes late over ' + hsDays + (hsDays === 1 ? ' complete day, ' : ' complete days, ') + esc(shortDate(hs0.from_date)) + ' to ' + esc(shortDate(hs0.to_date)) + '. Pick one to see it on the map.</p><ol class="hall' + (reduce ? ' up' : '') + '" id="hall" role="list">' +
       worstList.map(function (r, i) {
         var ok = !!state.byNum[r.route_short_name], nmx = esc(r.route_long_name.replace(/ <> /g, " to "));
         if (i < 3) {
@@ -1244,11 +1297,10 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
         }
         return '<li><button type="button" data-route="' + esc(r.route_short_name) + '" aria-label="' + esc("Number " + (i + 1) + ", route " + r.route_short_name + ", " + r.route_long_name.replace(/ <> /g, " to ") + ", " + fmt1(r.avg_min_late) + " minutes late") + '"' + (ok ? "" : " disabled") + '><span class="pl" aria-hidden="true">' + (i + 1) + '</span><span class="rn" aria-hidden="true">' + esc(r.route_short_name) + '</span><span aria-hidden="true"><span class="nt">' + nmx + '</span><span class="meta">' + nf(r.arrivals) + ' arrivals, ' + pct(r.pct_on_time) + ' on time</span></span><span class="late" aria-hidden="true">' + fmt1(r.avg_min_late) + '<small>min late</small></span></button></li>';
       }).join("") + '</ol></div>';
-    var tail = ghostHtml(L, state.summary.counted || L, M), pipe = pipeHtml(L, M);
+    var tail = ghostHtml(L, state.summary.counted || L), pipe = pipeHtml(M);
     if (!rt) {
-      html = '<div class="a-band"><div class="a-inner">' +
-        '<div class="a-actions"><button type="button" data-act="search">Find your route</button><button type="button" data-act="map">Back to the map</button></div>' +
-        '<div class="a-top"><div><h2 id="a-title" tabindex="-1">Ottawa, ' + esc(longDate(L.service_date)) + '</h2><p class="a-fact">' + pct(L.pct_on_time) + ' of ' + nf(L.arrivals) + ' arrivals were on time.</p><div class="a-meter" aria-hidden="true"><span style="width:' + (L.pct_on_time * 100).toFixed(1) + '%"></span></div><p class="a-rank">On time means no more than 1 minute early or 5 minutes late. Pick a route to see how it did.</p></div></div>' +
+      html = '<div class="a-band a-city"><div class="a-inner">' +
+        '<div class="a-top"><div><h2 id="a-title" tabindex="-1">Ottawa, ' + esc(longDate(L.service_date)) + '</h2><p class="a-fact">' + pct(L.pct_on_time) + ' of ' + nf(L.arrivals) + ' arrivals were on time.</p><div class="a-meter" aria-hidden="true"><span style="width:' + (L.pct_on_time * 100).toFixed(1) + '%"></span></div><p class="a-foot">On time: no more than 1 minute early or 5 minutes late.</p></div></div>' +
         '</div></div>' + rateHtml() + ridersHtml() + '<div class="a-body">' + cityHours() + '</div>' + tail +
         '<div class="a-body">' + worstHtml + '</div>' + pipe;
       el.innerHTML = html; armRise(); wireRate(); return;
@@ -1273,20 +1325,18 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     if (ok.length > 1) hl = '<p><b>Worst hour:</b> ' + h12(worst) + ', ' + fmt1(hrs[worst].avg_min_late) + ' min late on average (' + nf(hrs[worst].arrivals) + ' arrivals).</p><p><b>Best hour:</b> ' + h12(best) + ', ' + fmt1(hrs[best].avg_min_late) + ' min late (' + nf(hrs[best].arrivals) + ' arrivals).</p>';
     else hl = '<p>Not enough arrivals in any one hour to name a best or worst.</p>';
     var rankTxt = rt.rank ? 'Number ' + rt.rank + ' on the lateness list, out of ' + state.ranked.length + ' routes with at least ' + MIN_RANK_ARR + ' arrivals.' : 'Not ranked: fewer than ' + MIN_RANK_ARR + ' arrivals so far.';
-    var nDays = rt.dayRows.length, anyPartial = rt.dayRows.some(function (d) { return !d.complete; });
+    var nDays = rt.dayRows.filter(function (d) { return d.complete; }).length, anyPartial = rt.dayRows.some(function (d) { return !d.complete; });
     var rows = rt.dayRows.map(function (d) {
       return '<tr><td>' + esc(dayName(d.service_date)) + (d.complete ? "" : '<span class="part">partial day</span>') + '</td><td>' + nf(d.arrivals) + '</td><td>' + fmt1(d.avg_min_late) + ' min</td><td>' + pct(d.pct_on_time) + '</td></tr>';
     }).join("");
     html = '<div class="a-band"><div class="a-inner">' +
-      '<div class="a-actions"><button type="button" data-act="map">Back to the map</button><button type="button" data-share="' + esc(rt.num) + '">Share this route</button><button type="button" data-act="search">Pick another route</button><button type="button" data-act="clear">Back to downtown</button></div>' +
+      '<div class="a-actions"><button type="button" data-act="search">Pick another route</button></div>' +
       '<div class="a-top"><div class="a-num">' + esc(rt.num) + '</div><div><h2 id="a-title" tabindex="-1">' + esc(plain(rt)) + '</h2><p class="a-rank">' + esc(rankTxt) + '</p></div></div>' +
       '</div></div><div class="a-body">' +
-      '<dl class="stats"><div><dt>Average delay</dt><dd>' + fmt1(rt.late) + ' min</dd></div><div><dt>On time</dt><dd>' + pct(rt.ot) + '</dd></div><div><dt>What this covers</dt><dd>' + nf(rt.arr) + '<small>arrivals over ' + rt.nDays + (rt.fullDays ? ' full' : '') + (rt.nDays === 1 ? ' day' : ' days') + '</small></dd></div></dl>' +
-      '<h3>Lateness by hour</h3><p class="sub">Average minutes late for each hour of the day, over the ' + nDays + (nDays === 1 ? ' day' : ' days') + ' collected. Hours with fewer than ' + MIN_HOUR_ARR + ' arrivals are drawn dashed and left out of best and worst.</p>' +
+      '<h3>Lateness by hour</h3><p class="sub">Average minutes late for each hour of the day, over the ' + nDays + (nDays === 1 ? ' complete day' : ' complete days') + ' collected. Hours with fewer than ' + MIN_HOUR_ARR + ' arrivals are drawn dashed and left out of best and worst.</p>' +
       '<div class="hchart"><ol class="strip" role="img" aria-label="' + esc(ok.length > 1 ? 'Lateness by hour for route ' + rt.num + '. Worst hour ' + h12(worst) + ', ' + fmt1(hrs[worst].avg_min_late) + ' minutes late. Best hour ' + h12(best) + ', ' + fmt1(hrs[best].avg_min_late) + ' minutes late.' : 'Lateness by hour for route ' + rt.num) + '">' + bars + '</ol>' +
       '<ol class="hours" aria-hidden="true">' + ticks + '</ol></div>' +
       '<div class="hl">' + hl + '</div>' +
-      (ok.length > 1 ? '<p class="fine">The worst and best hours have a heavy outline.</p>' : '') +
       '<div class="days"><table><caption>Day by day</caption><thead><tr><th scope="col">Day</th><th scope="col">Arrivals</th><th scope="col">Average delay</th><th scope="col">On time</th></tr></thead><tbody>' + rows + '</tbody></table>' +
       (anyPartial ? '<p class="fine">Partial days were not collected for the whole day, so they are left out of the averages above.</p>' : '') + '</div>' +
       '</div>' + rateHtml() + ridersHtml() + tail + '<div class="a-body">' + worstHtml + '</div>' + pipe;
@@ -1298,7 +1348,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
   var OFFLINE = "Voting and comments are not available right now.";
   var UP = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg>';
   var DOWN = UP.replace("<svg ", '<svg class="down" ');
-  var api = { ok: null, skew: 0, totals: {}, mine: {} };   // ok: null = not known yet, true, false = no server
+  var api = { ok: null, skew: 0, totals: {}, mine: {}, cast: {} };   // ok: null = not known yet, true, false = no server
   var pendingVote = {}, rcs = {}, drafts = {}, posting = false, voterMem = null;
   var adminTok = null, reported = {};   // the admin token lives in memory only and is gone on reload
   try { sessionStorage.removeItem("nst-admin"); } catch (e) {}   // clear a token an older version of this page stored
@@ -1339,10 +1389,22 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
   }
   function updateTimes() { Array.prototype.forEach.call(document.querySelectorAll("[data-t]"), function (el) { el.textContent = ago(+el.getAttribute("data-t")); }); }
 
-  function loadVotes() {
+  function loadVotes(tries) {
+    tries = tries || 0;
     return call("GET", "/api/votes?voter=" + encodeURIComponent(voter())).then(function (d) {
-      api.ok = true; api.got = true; api.totals = d.routes || {}; api.mine = d.mine || {};
-    }, function (e) { api.ok = e.down ? false : true; });
+      var tot = d.routes || {}, mine = d.mine || {};
+      // Votes cast while this was loading win over the list, which may be older than them.
+      Object.keys(api.cast).forEach(function (n) {
+        var was = mine[n] || 0, now = api.mine[n] || 0;
+        if (pendingVote[n]) pendingVote[n].back = { v: was, t: tot[n] || null };
+        tot[n] = shiftTotals(tot[n], was, now);
+        if (now) mine[n] = now; else delete mine[n];
+      });
+      api.ok = true; api.got = true; api.totals = tot; api.mine = mine;
+    }, function (e) {
+      if (e.down && tries < 3) return new Promise(function (go) { setTimeout(go, [1000, 3000, 6000][tries]); }).then(function () { return loadVotes(tries + 1); });
+      api.ok = e.down ? false : true;
+    });
   }
 
   // ---- visitors: one anonymous ping per page load, and the totals for admin mode ----
@@ -1394,8 +1456,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
   window.addEventListener("hashchange", paintAdmin);
 
   // ---- rate your route ----
-  function nice(rt) { return plain(rt).replace(/ <> /g, " to "); }
-  function rateLabel(rt) { return rt.num + " " + nice(rt); }
+  function rateLabel(rt) { return rt.num + " " + plain(rt); }
   function rateHtml() {
     var picks = "";
     if (!state.sel) {
@@ -1403,28 +1464,26 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
       if (five.length) picks = '<div class="picks"><p>Or start with the five latest:</p><ul>' + five.map(function (r) { return '<li><button type="button" data-rpick="' + esc(r.route_short_name) + '" aria-label="Route ' + esc(r.route_short_name) + '"><span class="pn">' + esc(r.route_short_name) + '</span></button></li>'; }).join("") + '</ul></div>';
     }
     return '<section class="sec rate" id="rate" aria-labelledby="rate-h"><div class="sec-in rate-grid">' +
-      '<div class="rate-pick"><h3 id="rate-h">Rate your route</h3><p class="sub">The numbers say one thing. What do you say? Anonymous, no sign-up.</p>' +
-      '<form class="rfind" id="rfind" role="search" autocomplete="off"><label for="rq">Route number or name</label>' +
+      '<div class="rate-pick"><h3 id="rate-h" tabindex="-1">Rate your route</h3><p class="sub">The numbers say one thing. What do you say? Anonymous, no sign-up.</p>' +
+      '<form class="rfind" id="rfind" role="search" autocomplete="off"><label class="sr-only" for="rq">Route number or name</label>' +
       '<input id="rq" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="rlist" placeholder="Route number or name" spellcheck="false" enterkeyhint="go">' +
       '<ul class="rlist" id="rlist" role="listbox" aria-label="Matching routes" hidden></ul><p class="sr-only" id="rstatus" role="status" aria-live="polite"></p></form>' + picks + '</div>' +
       '<div class="rate-stage"><div id="rstage"></div></div>' +
-      '<div class="rate-votes" id="rvbox"><h4 id="rvh" tabindex="-1">Your votes and comments</h4><div id="rvotes"></div></div></div></section>';
+      '<div class="rate-votes" id="rvbox" hidden><h4 id="rvh" tabindex="-1">Your votes and comments</h4><div id="rvotes"></div></div></div></section>';
   }
   // What riders voted worst, set beside what the data says. Filled in by paintCommunity().
   function ridersHtml() {
     return '<section class="sec pv-sec" id="ridersw"><div class="sec-in"><h3>The people\'s vote</h3><p class="sub">The routes riders dislike most, and what they say about them.</p>' +
-      '<div class="pv-h" aria-hidden="true"><h4>Most disliked routes</h4></div><div id="riders"></div></div></section>';
+      '<div id="riders"></div></div></section>';
   }
   function paintCommunity() {
-    var tot = api.totals, all = 0;
-    Object.keys(tot).forEach(function (k) { all += (tot[k].up || 0) + (tot[k].down || 0); });
+    var tot = api.totals;
     Array.prototype.forEach.call(document.querySelectorAll(".picks [data-rpick]"), function (b) {
       var k = b.getAttribute("data-rpick"), t = tot[k], n = t ? (t.up || 0) + (t.down || 0) : 0, sm = b.querySelector("small");
       if (!sm) { sm = document.createElement("small"); b.appendChild(sm); }
       sm.textContent = n ? n + (n === 1 ? " vote" : " votes") : "";
       b.setAttribute("aria-label", "Route " + k + (n ? ", " + sm.textContent : ""));
     });
-    var fc = $("feed-count"); if (fc) fc.textContent = all ? all + (all === 1 ? " vote so far" : " votes so far") : "";
     var wrap = $("ridersw"), box = $("riders"); if (!box) return;
     wrap.hidden = api.ok === false; if (api.ok === false) return;
     var rows = Object.keys(tot).filter(function (k) { return state.byNum[k] && tot[k].down > 0; })
@@ -1436,7 +1495,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     box.innerHTML = '<ol class="rw">' + rows.map(function (k) {
       var rt = state.byNum[k], t = tot[k];
       var votes = t.down + (t.down === 1 ? " dislike" : " dislikes") + ", " + t.up + (t.up === 1 ? " like" : " likes");
-      return '<li style="--i:' + rows.indexOf(k) + '"><button type="button" data-route="' + esc(k) + '"><span class="rn">' + esc(k) + '</span><span class="nm">' + esc(nice(rt)) + '</span><span class="vt">' + votes + '</span><span class="dt">' + fmt1(rt.late) + ' min late' + (rt.rank ? ', #' + rt.rank + ' latest of ' + state.ranked.length + ' routes' : '') + '</span></button><div class="rwc" data-rc="' + esc(k) + '"></div></li>';
+      return '<li style="--i:' + rows.indexOf(k) + '"><button type="button" data-route="' + esc(k) + '"><span class="rn">' + esc(k) + '</span><span class="nm">' + esc(plain(rt)) + '</span><span class="vt">' + votes + '</span><span class="dt">' + fmt1(rt.late) + ' min late' + (rt.rank ? ', #' + rt.rank + ' latest of ' + state.ranked.length + ' routes' : '') + '</span></button><div class="rwc" data-rc="' + esc(k) + '"></div></li>';
     }).join("") + '</ol>';
     paintRouteTops();
   }
@@ -1516,15 +1575,35 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     if (v > 0 && l > 5) return "Braver than the numbers.";
     if (v > 0 && l < 2) return "Fair. It averages under 2 min late.";
     if (v < 0 && l < 2) return "The numbers are kinder than you are.";
-    return "Noted. It averages " + fmt1(l) + " min late, so the numbers do not pick a side.";
+    // 2 to 5 min late: go by how often it is on time
+    var on = Math.round(rt.ot * 100), most = on >= 50;
+    if (v > 0) return most ? "Fair. " + on + "% show up on time." : "Generous. Only " + on + "% show up on time.";
+    return most ? "Harsh but fair. " + (100 - on) + "% aren't on time." : "Fair. Only " + on + "% show up on time.";
   }
   function totalsText(n) {
     var t = api.totals[n];
-    if (!t || (!t.up && !t.down)) return "No votes yet.";
+    if (!t || (!t.up && !t.down)) return "";   // no votes: say nothing
     return t.up + (t.up === 1 ? " like" : " likes") + ", " + t.down + (t.down === 1 ? " dislike" : " dislikes") + ".";
   }
-  function vmsg(txt) { var el = $("rvmsg"); if (el) el.textContent = txt || ""; }
+  function vmsg(txt) { var el = $("rvmsg"); if (el) el.textContent = txt || ""; $("hv-e").textContent = state.sel ? txt || "" : ""; }
+  // Like and Dislike under the big number for the picked route. Same votes as the rating section below, so
+  // both are painted from api.totals and api.mine. Hidden when no route is picked or the votes API is down.
+  function heroVote() {
+    var rt = state.sel, on = !!rt && api.ok === true;
+    $("hv").hidden = !on; document.body.classList.toggle("picked", on);
+    if (!on) { $("hv-e").textContent = ""; return; }
+    var m = api.mine[rt.num] || 0;
+    $("hv-q").textContent = m ? verdict(rt, m) : "Ride the " + rt.num + "? Rate it.";
+    $("hv-b").setAttribute("aria-label", "Your vote on route " + rt.num);
+    Array.prototype.forEach.call(document.querySelectorAll("[data-hv]"), function (b) { b.setAttribute("aria-pressed", +b.getAttribute("data-hv") === m ? "true" : "false"); });
+    $("hv-t").textContent = m ? "Your vote is in. " + verdict(rt, m) : "";   // screen readers only
+  }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-hv]");
+    if (b && state.sel) setVote(state.sel, +b.getAttribute("data-hv"));
+  });
   function paintVote() {
+    heroVote();
     var rt = state.rateRt, vp = $("rverdict");
     if (!rt || !vp) return;
     var v = api.mine[rt.num] || 0;
@@ -1538,57 +1617,67 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     var b = document.querySelector("#rstage [data-vote=" + (want > 0 ? "up" : "down") + "]"), t = $("rtot");
     [b, t].forEach(function (el) { if (!el) return; el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop"); });
   }
+  function shiftTotals(t, from, to) {
+    var o = t ? { up: t.up, down: t.down } : { up: 0, down: 0 };
+    if (from === 1) o.up--; if (from === -1) o.down--; if (to === 1) o.up++; if (to === -1) o.down++;
+    o.up = Math.max(0, o.up); o.down = Math.max(0, o.down); return o;
+  }
+  function putMine(n, v) { if (v) api.mine[n] = v; else delete api.mine[n]; }
   function setVote(rt, want) {
-    var n = rt.num; if (api.ok === false || pendingVote[n]) return;
-    var prev = api.mine[n] || 0, next = prev === want ? 0 : want, old = api.totals[n];
-    var oldT = old ? { up: old.up, down: old.down } : null, t = old ? { up: old.up, down: old.down } : { up: 0, down: 0 };
-    if (prev === 1) t.up--; if (prev === -1) t.down--; if (next === 1) t.up++; if (next === -1) t.down++;
-    t.up = Math.max(0, t.up); t.down = Math.max(0, t.down);
-    api.totals[n] = t; if (next) api.mine[n] = next; else delete api.mine[n];
-    pendingVote[n] = true; vmsg(""); paintVote(); renderVotes(); votePop(want);
-    call("PUT", "/api/votes/" + encodeURIComponent(n), { voter: voter(), vote: next }).then(function (d) {
-      delete pendingVote[n]; api.totals[n] = { up: d.up, down: d.down }; paintVote(); paintCommunity();
+    if (api.ok === false) return;
+    var n = rt.num, prev = api.mine[n] || 0, next = prev === want ? 0 : want, old = api.totals[n] || null;
+    api.totals[n] = shiftTotals(old, prev, next); putMine(n, next); api.cast[n] = true;
+    var busy = pendingVote[n];
+    if (!busy) pendingVote[n] = { back: { v: prev, t: old } };
+    vmsg(""); paintVote(); renderVotes(); votePop(want);
+    if (!busy) sendVote(n);   // one save at a time: a change of mind is sent when the first one is done
+  }
+  function sendVote(n) {
+    var p = pendingVote[n], v = api.mine[n] || 0;
+    call("PUT", "/api/votes/" + encodeURIComponent(n), { voter: voter(), vote: v }).then(function (d) {
+      var now = api.mine[n] || 0, t = { up: d.up, down: d.down };
+      if (now !== v) { p.back = { v: v, t: t }; sendVote(n); return; }
+      delete pendingVote[n]; api.totals[n] = t; paintVote(); paintCommunity();
     }, function (e) {
-      delete pendingVote[n];
-      if (oldT) api.totals[n] = oldT; else delete api.totals[n];
-      if (prev) api.mine[n] = prev; else delete api.mine[n];
+      delete pendingVote[n]; delete api.cast[n];
+      if (p.back.t) api.totals[n] = p.back.t; else delete api.totals[n];
+      putMine(n, p.back.v);
       paintVote(); renderVotes(); vmsg("Your vote was not saved. " + errMsg(e));
     });
   }
   function renderStage() {
     var rt = state.rateRt, st = $("rstage"); if (!st) return;
+    Array.prototype.forEach.call(document.querySelectorAll(".picks [data-rpick]"), function (b) { b.setAttribute("aria-pressed", rt && b.getAttribute("data-rpick") === rt.num ? "true" : "false"); });
     if (api.ok === false) {
-      st.innerHTML = (rt ? '<div class="r-id"><span class="r-num">' + esc(rt.num) + '</span><span class="r-name">' + esc(nice(rt)) + '</span></div>' : "") + '<p class="r-offline">' + esc(OFFLINE) + '</p>';
+      st.innerHTML = (rt ? '<div class="r-id"><span class="r-num">' + esc(rt.num) + '</span><span class="r-name">' + esc(plain(rt)) + '</span></div>' : "") + '<p class="r-offline">' + esc(OFFLINE) + '</p>';
       return;
     }
     if (!rt) { st.innerHTML = '<p class="r-empty">Pick a route and it shows up here.</p>'; return; }
-    st.innerHTML = '<div class="r-id"><span class="r-num">' + esc(rt.num) + '</span><span class="r-name">' + esc(nice(rt)) + '</span></div>' +
-      '<div class="r-vote" role="group" aria-label="Your vote on route ' + esc(rt.num) + '"><button type="button" class="thumb up" data-vote="up" aria-pressed="false">' + UP + '<span>Like</span></button><button type="button" class="thumb down" data-vote="down" aria-pressed="false">' + DOWN + '<span>Dislike</span></button></div>' +
+    st.innerHTML = '<div class="r-id"><span class="r-num">' + esc(rt.num) + '</span><div class="r-nm"><span class="r-name">' + esc(plain(rt)) + '</span><button type="button" class="r-share" data-share="' + esc(rt.num) + '">Share this route</button></div></div><p class="r-shared" id="rshared" role="status"></p>' +
+      '<p class="r-verdict" id="rverdict" role="status"></p><div class="r-vote" role="group" aria-label="Your vote on route ' + esc(rt.num) + '"><button type="button" class="thumb up" data-vote="up" aria-pressed="false">' + UP + '<span>Like</span></button><button type="button" class="thumb down" data-vote="down" aria-pressed="false">' + DOWN + '<span>Dislike</span></button></div>' +
       '<p class="r-tot" id="rtot"></p><p class="r-msg" id="rvmsg" role="alert"></p>' +
-      '<p class="r-verdict" id="rverdict" role="status"></p>' +
-      '<dl class="r-facts"><div><dt>Average delay</dt><dd>' + fmt1(rt.late) + ' min</dd></div><div><dt>On time</dt><dd>' + pct(rt.ot) + '<small>of ' + nf(rt.arr) + ' arrivals</small></dd></div>' +
-      '<div><dt>Rank by lateness</dt><dd>' + (rt.rank ? '#' + rt.rank + '<small>latest of ' + state.ranked.length + ' routes with enough trips to rank</small>' : 'None<small>Fewer than ' + MIN_RANK_ARR + ' arrivals.</small>') + '</dd></div></dl>' +
-      '<p class="r-share"><button type="button" data-share="' + esc(rt.num) + '">Share route ' + esc(rt.num) + '</button><span id="rshared" role="status"></span></p>' +
+      (rt === state.sel ? '' : '<dl class="r-facts"><div><dt>Average delay</dt><dd>' + fmt1(rt.late) + ' min</dd></div><div><dt>On time</dt><dd>' + pct(rt.ot) + '<small>of ' + nf(rt.arr) + ' arrivals</small></dd></div>' +
+      '<div><dt>Rank by lateness</dt><dd>' + (rt.rank ? '#' + rt.rank + '<small>of ' + state.ranked.length + ' routes</small>' : 'None<small>Fewer than ' + MIN_RANK_ARR + ' arrivals.</small>') + '</dd></div></dl>') +   // the first screen already shows these for the picked route
       '<div class="r-talk"><h4 id="rch" tabindex="-1">Comments on route ' + esc(rt.num) + '</h4>' +
-      '<form class="r-form" id="rform" novalidate><label for="rbody">Say something about route ' + esc(rt.num) + '</label>' +
+      '<form class="r-form" id="rform" novalidate><label class="sr-only" for="rbody">Say something about route ' + esc(rt.num) + '</label>' +
       '<textarea id="rbody" rows="3" autocomplete="off" aria-describedby="rcount rrule" placeholder="' + esc(prompt(rt)) + '"></textarea>' +
-      '<div class="r-formrow"><button type="submit" class="r-post" id="rpost">Post</button><span class="r-count" id="rcount">0 / ' + MAXC + '</span></div>' +
-      '<p class="r-cerr" id="rcmsg" role="status"></p><p class="r-rule" id="rrule">Anonymous. No links. Be decent.</p></form>' +
+      '<div class="r-formrow"><button type="submit" class="r-post" id="rpost">Post</button><p class="r-rule" id="rrule">Anonymous. No links. Be decent.</p><span class="r-count" id="rcount">0 / ' + MAXC + '</span></div>' +
+      '<p class="r-cerr" id="rcmsg" role="status"></p></form>' +
       '<div id="rcl"></div></div>';
     paintVote();
     var ta = $("rbody"); ta.value = drafts[rt.num] || ""; countBody();
     paintComments(); loadRouteComments(rt, false);
   }
   function renderVotes() {
-    paintCommunity();
+    paintCommunity(); heroVote();
     var box = $("rvotes"), wrap = $("rvbox"); if (!box) return;
     wrap.hidden = api.ok === false; if (api.ok === false) return;
     var seen = {}, keys = Object.keys(api.mine).concat(Object.keys(myc)).filter(function (k) { if (seen[k] || !state.byNum[k]) return false; seen[k] = true; return true; })
       .sort(function (a, b) { return (parseInt(a, 10) || 1e6) - (parseInt(b, 10) || 1e6) || (a < b ? -1 : 1); });
-    if (!keys.length) { box.innerHTML = '<p class="v-none">Nothing yet. Pick a route, tap a thumb or leave a comment.</p>'; return; }
+    wrap.hidden = !keys.length; if (!keys.length) { box.innerHTML = ""; return; }   // nothing yet: no empty box
     box.innerHTML = '<ul class="vlist">' + keys.map(function (k) {
       var rt = state.byNum[k], v = api.mine[k] || 0, word = v > 0 ? "Liked" : v < 0 ? "Disliked" : "Commented on", cs = myc[k] || [], open = !!vopen[k] && cs.length;
-      return '<li class="vrow"><button type="button" class="vpick" data-rpick="' + esc(k) + '"' + (cs.length ? ' aria-expanded="' + (open ? "true" : "false") + '"' : '') + '>' + (v > 0 ? UP : v < 0 ? DOWN : '<span class="vgap"></span>') + '<span class="sr-only">' + word + ' route </span><span class="vn">' + esc(k) + '</span><span class="vt">' + esc(nice(rt)) + '</span></button>' +
+      return '<li class="vrow"><button type="button" class="vpick" data-rpick="' + esc(k) + '"' + (cs.length ? ' aria-expanded="' + (open ? "true" : "false") + '"' : '') + '>' + (v > 0 ? UP : v < 0 ? DOWN : '<span class="vgap"></span>') + '<span class="sr-only">' + word + ' route </span><span class="vn">' + esc(k) + '</span><span class="vt">' + esc(plain(rt)) + '</span></button>' +
         '<span class="vl">' + (cs.length ? cs.length + (cs.length === 1 ? ' comment' : ' comments') : fmt1(rt.late) + ' min late') + '</span>' +
         (v ? '<span class="va"><button type="button" data-vswitch="' + esc(k) + '" aria-label="Change route ' + esc(k) + ' to ' + (v > 0 ? "dislike" : "like") + '">Change</button><button type="button" data-vremove="' + esc(k) + '" aria-label="Remove my vote on route ' + esc(k) + '">Remove</button></span>' : '') +
         (open ? '<div class="vmine"><p class="vmh">You said</p>' + cs.map(function (c) { return '<div class="vsaid"><p class="rq">' + esc(c.body) + '</p><button type="button" data-own="' + esc(c.id) + '" aria-label="Delete this comment">Delete</button></div>'; }).join("") + '</div>' : '') + '</li>';
@@ -1716,7 +1805,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     function rrender() {
       var v = rin.value; ritems = search(v);
       if (!v.trim()) { rclose(); rs.textContent = ""; return; }
-      rl.innerHTML = ritems.length ? ritems.map(function (rt, i) { return '<li role="option" id="ropt' + i + '" data-i="' + i + '" aria-selected="false"><span class="n">' + esc(rt.num) + '</span><span class="t">' + esc(nice(rt)) + '</span></li>'; }).join("") : '<li class="none">No route matches "' + esc(v.trim()) + '".</li>';
+      rl.innerHTML = ritems.length ? ritems.map(function (rt, i) { return '<li role="option" id="ropt' + i + '" data-i="' + i + '" aria-selected="false"><span class="n">' + esc(rt.num) + '</span><span class="t">' + esc(plain(rt)) + '</span></li>'; }).join("") : '<li class="none">No route matches "' + esc(v.trim()) + '".</li>';
       rl.hidden = false; rin.setAttribute("aria-expanded", "true"); ract = -1;
       rs.textContent = ritems.length ? ritems.length + (ritems.length === 1 ? " route found" : " routes found") + ". Use the arrow keys, then Enter." : "No routes found.";
     }
@@ -1761,7 +1850,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
       }
       else if (b.hasAttribute("data-vremove")) {
         k = b.getAttribute("data-vremove"); rt = state.byNum[k];
-        if (rt && api.mine[k]) { setVote(rt, api.mine[k]); $("rvh").focus({ preventScroll: true }); }
+        if (rt && api.mine[k]) { setVote(rt, api.mine[k]); $($("rvbox").hidden ? "rate-h" : "rvh").focus({ preventScroll: true }); }
       }
       else if (b.hasAttribute("data-more")) { rt = state.byNum[b.getAttribute("data-more")]; if (rt) loadRouteComments(rt, true); }
       else if (b.hasAttribute("data-del")) deleteComment(b.getAttribute("data-del"));
@@ -1901,7 +1990,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
       Array.prototype.forEach.call(c.querySelectorAll(".strip li"), function (li, i) { li.style.setProperty("--i", i); });
       c.classList.add("rev"); items.push([c, c, "in", 0.4]);
     });
-    var pv = $("ridersw"); if (pv) { pv.classList.add("rev"); items.push([pv.querySelector(".pv-h"), pv, "in", 0.6]); }
+    var pv = $("ridersw"); if (pv) { pv.classList.add("rev"); items.push([pv.querySelector("h3"), pv, "in", 0.6]); }
     var how = $("how"), pipe = how && how.querySelector(".pipe");
     if (pipe) { Array.prototype.forEach.call(pipe.children, function (li, i) { li.style.setProperty("--i", i); }); how.classList.add("rev"); items.push([pipe, how, "in", 0.2]); }
     var meter = document.querySelector("#analysis .a-meter"); if (meter) { meter.classList.add("rev"); items.push([meter, meter, "in", 0.6]); }
@@ -1922,13 +2011,20 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
 
   // ---- search combobox ----
   var input, list, items = [], act = -1;
+  // Plain words: no accents, apostrophes or punctuation, and "to" dropped, so "7 Carleton to St-Laurent" and "st laurent" both match.
+  function words(t) {
+    var w = norm(t).replace(/['\u2019]/g, "").replace(/[^a-z0-9]+/g, " ").trim().split(" ");
+    return w.length > 1 ? w.filter(function (x) { return x !== "to"; }) : w;
+  }
   function search(q) {
-    q = norm(q.trim()); if (!q) return [];
+    var qw = words(q); while (qw.length > 1 && /^(route|bus|the)$/.test(qw[0])) qw.shift();
+    q = qw.join(" "); if (!q) return [];
     var out = [];
     state.routes.forEach(function (rt) {
-      var n = norm(rt.num), nm = norm(plain(rt)), sc = -1;
-      if (n === q) sc = 0; else if (n.indexOf(q) === 0) sc = 1;
-      else if (nm.indexOf(q) === 0) sc = 2; else if (nm.indexOf(" " + q) >= 0 || nm.indexOf("<> " + q) >= 0) sc = 3; else if (nm.indexOf(q) >= 0) sc = 4;
+      var n = norm(rt.num), nw = words(raw(rt)), nm = nw.join(" "), all = [n].concat(nw), sc = -1;
+      if (n === q) sc = 0; else if (n.indexOf(q) === 0 || (n + " " + nm).indexOf(q) === 0) sc = 1;
+      else if (nm.indexOf(q) === 0) sc = 2; else if (nm.indexOf(" " + q) >= 0) sc = 3; else if (nm.indexOf(q) >= 0) sc = 4;
+      else if (qw.length > 1 && qw.every(function (x) { return all.some(function (y) { return y.indexOf(x) === 0; }); })) sc = 5;
       if (sc >= 0) out.push([sc, rt]);
     });
     out.sort(function (a, b) { return a[0] - b[0] || (parseInt(a[1].num, 10) || 1e6) - (parseInt(b[1].num, 10) || 1e6) || (a[1].num < b[1].num ? -1 : 1); });
@@ -1961,6 +2057,13 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
       else if (e.key === "Enter") { e.preventDefault(); if (!list.hidden && n) pickRoute(items[act >= 0 ? act : 0]); }
       else if (e.key === "Escape") { if (!list.hidden) { e.preventDefault(); closeResults(); } else if (state.sel) { unfocusRoute(); } else if (input.value) { input.value = ""; } }
     });
+    // The yellow button sits beside the box, so it acts on what was typed: pick the match, or say there is none.
+    $("ratebtn").addEventListener("click", function (e) {
+      if (!input.value.trim()) return;
+      e.preventDefault(); e.stopPropagation();
+      var hit = search(input.value), i = !list.hidden && act >= 0 ? act : 0;
+      if (hit.length) pickRoute(hit[i] || hit[0]); else { input.focus(); renderResults(); }
+    });
     list.addEventListener("mousedown", function (e) { e.preventDefault(); });
     list.addEventListener("click", function (e) { var li = e.target.closest("li[data-i]"); if (li) pickRoute(items[+li.getAttribute("data-i")]); });
     input.addEventListener("blur", function () { setTimeout(closeResults, 120); });
@@ -1990,7 +2093,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
       if (!b) return;
       if (b.hasAttribute("data-route")) { var rt = state.byNum[b.getAttribute("data-route")]; if (rt) { pickRoute(rt); window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" }); } return; }
       var k = b.getAttribute("data-act");
-      if (k === "map") backToMap(false); else if (k === "search") backToMap(true); else if (k === "clear") clearRoute(b.closest("#acts") !== null); else if (k === "breakdown") toBreakdown();
+      if (k === "search") backToMap(true); else if (k === "clear") clearRoute(b.closest("#acts") !== null); else if (k === "breakdown") toBreakdown();
     });
     var tip = $("tip");
     function where(e) { var r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
@@ -2041,14 +2144,14 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
       var p = where(e), dy = Math.max(-30, Math.min(30, e.deltaY * (e.deltaMode === 1 ? 12 : 1)));
       zoomAt(p[0], p[1], Math.exp(-dy * 0.01), false);
     }, { passive: false });
-    // touch: two fingers pinch and pan; one finger pans only when touchPanOn(), else the page scrolls
+    // touch: two fingers pinch and pan; one finger always scrolls the page
     var tch = null, lastTap = { t: 0, x: 0, y: 0 };
     function tpos(t) { var r = canvas.getBoundingClientRect(); return [t.clientX - r.left, t.clientY - r.top]; }
     function two(e) { var a = tpos(e.touches[0]), b = tpos(e.touches[1]); return { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, cx: (a[0] + b[0]) / 2, cy: (a[1] + b[1]) / 2 }; }
     canvas.addEventListener("touchstart", function (e) {
       state.dragged = false; tip.hidden = true;
       if (e.touches.length >= 2) { var g = two(e); tch = { pinch: true, d: g.d, cx: g.cx, cy: g.cy }; state.anim = null; state.dragged = true; if (e.cancelable) e.preventDefault(); }
-      else if (e.touches.length === 1) { var p = tpos(e.touches[0]); tch = { pinch: false, x: p[0], y: p[1], sx: p[0], sy: p[1], moved: false, pan: touchPanOn() }; }
+      else if (e.touches.length === 1) { var p = tpos(e.touches[0]); tch = { pinch: false, x: p[0], y: p[1], sx: p[0], sy: p[1], moved: false }; }
     }, { passive: false });
     canvas.addEventListener("touchmove", function (e) {
       if (!tch) return;
@@ -2060,12 +2163,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
         if (e.cancelable) e.preventDefault();
       } else if (e.touches.length === 1) {
         var p = tpos(e.touches[0]);
-        if (!tch.moved) { if (Math.hypot(p[0] - tch.sx, p[1] - tch.sy) < 5) return; tch.moved = true; if (tch.pan) { state.dragged = true; tch.x = tch.sx; tch.y = tch.sy; } }
-        if (!tch.pan) return;
-        var c2 = state.cam;
-        manualCam({ k: c2.k, tx: c2.tx + p[0] - tch.x, ty: c2.ty + p[1] - tch.y });
-        tch.x = p[0]; tch.y = p[1];
-        if (e.cancelable) e.preventDefault();
+        if (Math.hypot(p[0] - tch.sx, p[1] - tch.sy) >= 5) tch.moved = true;
       }
     }, { passive: false });
     canvas.addEventListener("touchend", function (e) {
@@ -2080,7 +2178,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     }, { passive: false });
     canvas.addEventListener("touchcancel", function () { tch = null; });
     // buttons
-    function btn(id, fn) { $(id).addEventListener("click", function () { state.usedBtn = true; fn(); applyCam(state.cam); }); }
+    function btn(id, fn) { $(id).addEventListener("click", function () { fn(); }); }
     btn("zin", function () { var c = viewCentre(); zoomAt(c[0], c[1], 1.6, true); });
     btn("zout", function () { var c = viewCentre(); zoomAt(c[0], c[1], 1 / 1.6, true); });
     btn("zhome", resetView);
@@ -2108,7 +2206,7 @@ td .part { color: var(--quiet); font-size: .8125rem; margin-left: .5rem; }
     state.summary = s; state.hs = res[1];
     build(res[2], s, res[3]);
     renderFirst();
-    $("note").innerHTML = "Route lines are OC Transpo's real route shapes. Bus positions along them are illustrative until GPS pings are published. Lateness numbers are real. Hourly numbers, including the replay, are averaged over the " + s.meta.days_collected + " days collected so far. Our collector was up " + (s.meta.uptime_pct * 100).toFixed(1) + "% of the time." + (state.noShape ? " " + state.noShape + (state.noShape === 1 ? " route has" : " routes have") + " lateness data but no shape, so it is left off the map." : "");
+    $("note").innerHTML = "Route lines are OC Transpo's real route shapes. Bus positions along them are illustrative until GPS pings are published. Lateness numbers are real. Hourly numbers, including the replay, are averaged over the " + state.days + (state.days === 1 ? " complete day" : " complete days") + " collected so far." + (state.noShape ? " " + state.noShape + (state.noShape === 1 ? " route has" : " routes have") + " lateness data but no shape, so it is left off the map." : "");
     var rush = pickRushHour();
     state.t = rush * 60;
     setPlaying(!reduce);
