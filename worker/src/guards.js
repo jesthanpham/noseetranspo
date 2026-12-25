@@ -59,7 +59,12 @@ export function isKnownRoute(r, known) {
 
 // ---- comment body ----
 
-const ZERO_WIDTH = /[\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\u3164\uFE00-\uFE0F\uFEFF\uFFA0]/g;
+const ZERO_WIDTH = /[\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B-\u200F\u202A-\u202E\u2060-\u206F\u2800\u3164\uFE00-\uFE0F\uFEFF\uFFA0\uFFF9-\uFFFC\u{1D173}-\u{1D17A}\u{E0100}-\u{E01EF}]/gu;
+// The joiner and emoji-style selector stay when they are part of an emoji ("❤️", "🤷‍♀️").
+const STRAY_JOINER = /(?<![\p{Extended_Pictographic}\p{Emoji_Modifier}]\uFE0F?)\u200D|\u200D(?!\p{Extended_Pictographic})/gu;
+const STRAY_SELECTOR = /(?<!\p{Extended_Pictographic})\uFE0F/gu;
+// Invisible tag characters, except where they spell out a flag after U+1F3F4 (England, Scotland, Wales).
+const STRAY_TAG = /(?<!\u{1F3F4}[\u{E0020}-\u{E007F}]{0,6})[\u{E0000}-\u{E007F}]/gu;
 const CONTROL = /[\u0000-\u001F\u007F-\u009F]/g;
 
 // Normalise, strip invisible characters, collapse whitespace, trim.
@@ -67,7 +72,9 @@ export function cleanBody(raw) {
   if (typeof raw !== "string") return "";
   let s = raw.normalize("NFKC");
   s = s.replace(/[\t\n\r\u2028\u2029\u0085]/g, " ");
-  s = s.replace(CONTROL, "").replace(ZERO_WIDTH, "");
+  s = s.replace(CONTROL, "").replace(ZERO_WIDTH, c => (c === "\u200D" || c === "\uFE0F" ? c : ""));
+  s = s.replace(STRAY_SELECTOR, "").replace(STRAY_JOINER, "").replace(STRAY_TAG, "");
+  s = s.replace(/(\p{M}{4})\p{M}+/gu, "$1"); // "zalgo" stacks would spill over other comments
   s = s.replace(/\s+/g, " ").trim();
   return s;
 }

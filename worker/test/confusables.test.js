@@ -25,7 +25,7 @@ test("Latin specials and small capitals fold to plain letters", () => {
 });
 
 test("enclosed alphabets fold to plain letters", () => {
-  const ranges = [0x249c, 0x1f110, 0x1f150, 0x1f170, 0x1f1e6];
+  const ranges = [0x249c, 0x1f110, 0x1f150, 0x1f170, 0x1f1e6, 0x24b6, 0x24d0, 0x1f130];
   for (const start of ranges) {
     let s = "";
     for (let i = 0; i < 26; i++) s += cp(start + i);

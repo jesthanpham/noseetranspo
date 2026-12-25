@@ -356,3 +356,33 @@ test("votes and likes from many browsers on one connection all count", async () 
   assert.equal((await call("GET", "/api/votes")).json.routes["95"].up, 80);
   assert.equal((await call("GET", "/api/comments?route=7")).json.comments[0].likes, 80);
 });
+
+test("a 405 names the methods that path accepts", async () => {
+  const { call } = setup();
+  const r = await call("DELETE", "/api/comments");
+  assert.equal(r.status, 405);
+  assert.equal(r.res.headers.get("allow"), "GET, POST");
+});
+
+test("bad comment bodies: empty, not an object or unreadable is 400, too big is 413", async () => {
+  const { call } = setup();
+  for (const body of ["", "null", "[1]", "7", "{not json"]) {
+    const r = await call("POST", "/api/comments", { body });
+    assert.equal(r.status, 400, body);
+    assert.equal(r.json.error.code, "bad_json");
+  }
+  const big = await call("POST", "/api/comments", { body: { route: "7", voter: voter(1), body: "x".repeat(3000) } });
+  assert.equal(big.status, 413);
+  assert.equal(big.json.error.code, "too_large");
+});
+
+test("before= pages to older comments and more turns false", async () => {
+  const { call } = setup();
+  for (let i = 0; i < 3; i++) assert.equal((await postComment(call, { body: { body: "page comment " + i } })).status, 201);
+  const first = (await call("GET", "/api/comments?route=7&limit=2")).json;
+  assert.deepEqual(first.comments.map(c => c.body), ["page comment 2", "page comment 1"]);
+  assert.equal(first.more, true);
+  const next = (await call("GET", "/api/comments?route=7&limit=2&before=" + first.comments[1].id)).json;
+  assert.deepEqual(next.comments.map(c => c.body), ["page comment 0"]);
+  assert.equal(next.more, false);
+});

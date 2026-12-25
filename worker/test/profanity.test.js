@@ -16,3 +16,15 @@ test("ordinary words pass the profanity check", () => {
     assert.equal(checkBody(s).ok || checkBody(s).code === "too_short", true, s);
   }
 });
+
+test("reviewer false positives pass, and go die is caught", () => {
+  for (const s of ["a traffic cone", "pros and cons", "Cris was driving", "en crise", "spicy", "spiced", "spices", "spicing", "the 455s are always late", "***** service", "stuck on a cul-de-sac", "two culs de sacs"]) {
+    assert.equal(hasProfanity(s), false, s);
+  }
+  for (const s of ["go die", "just go  die", "conne", "crisse", "coons"]) assert.equal(hasProfanity(s), true, s);
+});
+
+test("times pass, glued and split slurs are caught", () => {
+  for (const s of ["Le bus de 5h17 n'est jamais pass\u00e9", "snigger", "they sniggered", "cul-de-sac"]) assert.equal(hasProfanity(s), false, s);
+  for (const s of ["niggerlover", "faggotry", "nig-ger", "nig.ger", "fu\u20e3ck"]) assert.equal(hasProfanity(s), true, s);
+});

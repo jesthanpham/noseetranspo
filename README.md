@@ -4,6 +4,8 @@
 
 Live: https://noseetranspo.benzpham.com [![CI](https://github.com/jesthanpham/noseetranspo/actions/workflows/ci.yml/badge.svg)](https://github.com/jesthanpham/noseetranspo/actions/workflows/ci.yml)
 
+[![The NoSeeTranspo home page: 2.4 min late in large type beside a map of Ottawa's bus routes, with dots coloured by how late each route runs](docs/img/site.png)](https://noseetranspo.benzpham.com)
+
 A public site that shows how late Ottawa's buses actually run. A small AWS Lambda saves OC Transpo's live vehicle feed every minute. Once a day, a batch job compares where vehicles actually were with the published schedule, and the site shows the results. The jokes are in the headlines. The numbers are measured.
 
 Not affiliated with the City of Ottawa or OC Transpo. Uses OC Transpo open data under the City of Ottawa Open Data licence.
@@ -30,7 +32,7 @@ flowchart LR
 - Models (`dbt/`): lateness per stop arrival (incremental), ghost buses, collector completeness, the marts the site reads, and BigQuery cost tracking.
 - Site (`site/`, `src/transit/export.py`): one plain HTML page reading exported JSON, with a map drawn from OC Transpo's route shapes (`site/assets/shapes.json`). Bus positions on the map are illustrative; the lateness numbers are real.
 - Link preview (`site/og.html`, `scripts/make_og.py`): the picture shown when the site is shared. The picture is kept in git; rerun the script after changing the card.
-- Votes and comments (`worker/`): a small Cloudflare Worker and a D1 (SQLite) database behind `/api/*`. Anonymous, rate limited, filtered, with reporting. See `worker/README.md`.
+- Votes and comments (`worker/`): a small Cloudflare Worker and a D1 (SQLite) database behind `/api/*`. Anonymous, rate limited, filtered, with reporting. The same Worker answers shared route links (`/r/7`) with that route's own title and description, so the preview names the route. The home page itself stays a static file. See `worker/README.md`.
 - Infrastructure (`infra/aws`, `infra/gcp`): Terraform for the AWS and Google Cloud resources, alarms and budgets included. The Cloudflare Worker and its database are set up with Wrangler, Cloudflare's own tool.
 - CI/CD (`.github/workflows`): every PR gets lint, tests, dbt SQL tests on DuckDB, dbt parse, Terraform validate and a Docker build. On `main`, Lambda deploys run only after lint and tests pass, and the daily pipeline runs.
 
