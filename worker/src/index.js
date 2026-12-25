@@ -6,11 +6,12 @@ import {
   isValidVoter, isKnownRoute, isValidRouteShape, checkBody, safeEqual, writeAllowed, ipBucket, hmacHex,
   VISITS_PER_CONNECTION_PER_DAY, torontoDay, addDays,
 } from "./guards.js";
+import { routeLink } from "./preview.js";
 
 let knownRoutes = null; // Set of route numbers, loaded once from data/routes.json
 
 class ApiError extends Error {
-  constructor(status, code, message) { super(message); this.status = status; this.code = code; }
+  constructor(status, code, message, allow) { super(message); this.status = status; this.code = code; this.allow = allow; }
 }
 
 function json(data, status = 200, extra = {}) {
@@ -20,6 +21,7 @@ function json(data, status = 200, extra = {}) {
   });
 }
 function fail(status, code, message, extra) { return json({ error: { code, message } }, status, extra); }
+const notAllowed = (allow) => new ApiError(405, "method", "That method is not allowed here.", allow);
 
 async function loadRoutes(env, url) {
   if (knownRoutes) return knownRoutes;
@@ -309,6 +311,7 @@ async function getStats(request, env) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname.startsWith("/r/")) return routeLink(request, env, url);
     if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
     try {
       const m = request.method;
@@ -316,19 +319,19 @@ export default {
       const path = url.pathname.replace(/\/+$/, "");
       let seg;
       if (path === "/api/visit") {
-        if (m !== "POST") throw new ApiError(405, "method", "That method is not allowed here.");
+        if (m !== "POST") throw notAllowed("POST");
         return await postVisit(request, env, url);
       }
       if (path === "/api/stats") {
-        if (m !== "GET") throw new ApiError(405, "method", "That method is not allowed here.");
+        if (m !== "GET") throw notAllowed("GET");
         return await getStats(request, env);
       }
       if (path === "/api/votes") {
-        if (m !== "GET") throw new ApiError(405, "method", "That method is not allowed here.");
+        if (m !== "GET") throw notAllowed("GET");
         return await getVotes(env, url);
       }
       if ((seg = /^\/api\/votes\/([^/]+)$/.exec(path))) {
-        if (m !== "PUT") throw new ApiError(405, "method", "That method is not allowed here.");
+        if (m !== "PUT") throw notAllowed("PUT");
         let route;
         try { route = decodeURIComponent(seg[1]); } catch (e) { throw new ApiError(404, "unknown_route", "That route is not on our list."); }
         return await putVote(request, env, url, route);
@@ -336,23 +339,23 @@ export default {
       if (path === "/api/comments") {
         if (m === "GET") return await getComments(request, env, url);
         if (m === "POST") return await postComment(request, env, url);
-        throw new ApiError(405, "method", "That method is not allowed here.");
+        throw notAllowed("GET, POST");
       }
       if ((seg = /^\/api\/comments\/([^/]+)\/report$/.exec(path))) {
-        if (m !== "POST") throw new ApiError(405, "method", "That method is not allowed here.");
+        if (m !== "POST") throw notAllowed("POST");
         return await reportComment(request, env, url, seg[1]);
       }
       if ((seg = /^\/api\/comments\/([^/]+)\/like$/.exec(path))) {
-        if (m !== "PUT") throw new ApiError(405, "method", "That method is not allowed here.");
+        if (m !== "PUT") throw notAllowed("PUT");
         return await likeComment(request, env, url, seg[1]);
       }
       if ((seg = /^\/api\/comments\/([^/]+)$/.exec(path))) {
-        if (m !== "DELETE") throw new ApiError(405, "method", "That method is not allowed here.");
+        if (m !== "DELETE") throw notAllowed("DELETE");
         return await deleteComment(request, env, seg[1]);
       }
       throw new ApiError(404, "not_found", "Nothing here.");
     } catch (e) {
-      if (e instanceof ApiError) return fail(e.status, e.code, e.message, e.status === 405 ? { allow: "GET, POST, PUT, DELETE" } : {});
+      if (e instanceof ApiError) return fail(e.status, e.code, e.message, e.status === 405 ? { allow: e.allow || "GET, POST, PUT, DELETE" } : {});
       console.error(e && e.message);
       return fail(500, "server_error", "Something broke on our side. Try again in a minute.");
     }

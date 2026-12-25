@@ -106,3 +106,18 @@ test("ipBucket", () => {
   assert.notEqual(ipBucket("2001:db8:1:2::1"), ipBucket("2001:db8:1:3::1"));
   assert.equal(ipBucket("[2001:db8:1:2::9]"), "2001:db8:1:2::/64");
 });
+
+test("blank braille is empty, emoji joiners survive, stray ones are stripped", () => {
+  assert.equal(checkBody("\u2800\u2800\u2800").code, "too_short");
+  for (const e of ["\u2764\uFE0F", "\u{1F937}\u200D\u2640\uFE0F", "\u{1F937}\u{1F3FD}\u200D\u2640\uFE0F", "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}"]) {
+    assert.equal(cleanBody(e), e, e);
+  }
+  assert.equal(cleanBody("te\u200Dst\uFE0F"), "test");
+  assert.equal(cleanBody("a\u200D\u{1F600} \u{1F600}\u200Db"), "a\u{1F600} \u{1F600}b");
+  assert.equal(checkBody("fu\u200Dck").code, "not_allowed");
+});
+
+test("cleanBody strips more invisibles and caps stacked marks", () => {
+  assert.equal(cleanBody("la\u180F\uFFFC\u{1D173}\u{E0100}te"), "late");
+  assert.equal(Array.from(cleanBody("q" + "\u0301".repeat(30))).length, 5);
+});

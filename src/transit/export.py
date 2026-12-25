@@ -75,7 +75,9 @@ def export_site_data(client, dataset: str, out_dir: Path, now: datetime | None =
         r.pop("route_type", None)
         route["days"].append(r)
     for r in _rows(client, dataset, "route_hour"):
-        routes[r.pop("route_short_name")]["hours"].append(r)
+        num = r.pop("route_short_name")
+        if num in routes:  # no day in the last 14: leave the route out
+            routes[num]["hours"].append(r)
 
     return [
         _write(out_dir, "summary", summary),

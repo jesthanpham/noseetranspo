@@ -120,6 +120,12 @@ def test_routes_are_grouped_with_days_and_hours(tmp_path):
     assert r["hours"] == [{"scheduled_hour": 8, "avg_min_late": 9.0, "pct_on_time": 0.3, "arrivals": 80}]
 
 
+def test_route_with_hours_but_no_days_is_left_out(tmp_path):
+    rows = ROWS | {"route_hour": ROWS["route_hour"] + [ROWS["route_hour"][0] | {"route_short_name": "6"}]}
+    export_site_data(FakeClient(rows), "proj.analytics", tmp_path, now=datetime(2026, 12, 6, tzinfo=UTC))
+    assert list(read(tmp_path, "routes")) == ["95"]
+
+
 def test_no_data_yet_gives_null_latest(tmp_path):
     empty = {k: [] for k in ROWS} | {"collector_health": [{"days_collected": 0, "uptime_pct": None}]}
     export_site_data(FakeClient(empty), "proj.analytics", tmp_path, now=datetime(2026, 12, 6, tzinfo=UTC))

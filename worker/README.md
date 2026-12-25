@@ -1,6 +1,6 @@
 # Votes, comments and user count API
 
-A plain Cloudflare Worker (`src/index.js`) plus a D1 (SQLite) database. It answers `/api/*` on the site; everything else is served straight from `site/`. Config is the repo's root `wrangler.jsonc`.
+A plain Cloudflare Worker (`src/index.js`) plus a D1 (SQLite) database. It answers `/api/*` and the `/r/*` share links; everything else is served straight from `site/`. Config is the repo's root `wrangler.jsonc`.
 
 Run it locally (from the repo root):
 
@@ -9,7 +9,7 @@ Run it locally (from the repo root):
     npx --yes wrangler@4 dev --local --port 8788
     (cd worker && node --test)                             # unit tests: guards, filters, and the API on an in-memory database
 
-Then open http://localhost:8788/. The page needs `site/data/*.json`, which the daily export writes (`python -m transit.export --out site`).
+Then open http://localhost:8788/. The page needs `site/data/*.json`, which the daily export writes (`uv run python -m transit.export --out site`).
 
 Endpoints (JSON, same origin only, bodies up to 2 KB):
 
@@ -35,16 +35,23 @@ Guards (`src/guards.js`, `src/links.js`, `src/profanity-check.js`, `src/confusab
 - Route must be in `data/routes.json`. Voter ID must be 16 to 64 letters, digits, `_` or `-`.
 - Comments are cleaned (NFKC, no control or zero-width characters, spaces collapsed), then 2 to 200 characters.
 - No links or contact details. The check runs on a folded copy: look-alike letters and dots, `%2E`, `(dot)`, spaced dots, any `@`, punycode, any two-letter ending written tight (`evil.me`), mail providers, social-handle phrasing ("my insta is", "dm me"), and phone numbers in digits or spelled out in English or French. Cost: a missing space after a full stop ("late.It was") is refused.
-- No profanity or slurs (English and French, whole words). Look-alike letters (Cyrillic, Greek, Armenian, enclosed and flag letters), character swaps, `v` for `u`, spaced-out letters and one split-off letter are folded first.
+- No profanity or slurs (English and French, whole words; the words in `CONTAINS` are caught anywhere). Look-alike letters (Cyrillic, Greek, Armenian, enclosed and flag letters), character swaps, `v` for `u`, spaced-out letters and one split-off letter are folded first.
 - A "person" is a browser (its random vote ID). Votes, comments and likes are not limited by internet connection, because a residence or campus can put hundreds of riders behind one address. Reports still count by connection.
 - Comments: 20 per day per browser with no shorter cooldown, at most 5 up on one route at a time (delete one to post another), 200 per hour for the whole site. Same text on the same route within a day is refused. The count and the insert are one SQL statement, so parallel requests cannot slip past.
 - Votes: 60 changes per hour per person, 100 per hour per route. The checks and the write run as one D1 batch.
 - Reports: one per person per comment, 10 per hour. Three different people hide a comment (`hidden = 2`; an admin delete is `hidden = 1`).
-- "Person" is an HMAC-SHA256 of the IP keyed by `HASH_SALT`, cut to 24 hex characters. IPv6 is grouped by /64. The voter ID is stored the same way. No IP or raw voter ID is stored, and hashes are never returned.
+- A "connection" is an HMAC-SHA256 of the IP keyed by `HASH_SALT`, cut to 24 hex characters. IPv6 is grouped by /64. The voter ID is stored the same way. No IP or raw voter ID is stored, and hashes are never returned.
 - Visits: one row per browser per day, so reloading does not count twice. One connection can add at most 200 new rows a day; past that the answer is still 204 but nothing is stored.
 - With no `CF-Connecting-IP` header, writes that need the connection (votes, comments, likes, reports, visits) answer 503, unless `LOCAL_DEV=1` is set and the host is localhost.
 
 No filter catches everything. Known to get through: a domain with a long uncommon ending (`evil.community`), a handle with no trigger phrase, phone digits broken up by words, swear words split into several pieces or misspelled in a new way, and scripts not in the look-alike table. Reports and the admin delete are the backstop.
+
+## Link previews
+
+`/r/7` is the share link for route 7: the home page with that route's title and description in the `<head>` (`src/preview.js`), so chat apps and social sites preview it. It is marked `noindex`, and the canonical link stays on the home page.
+The home page itself never runs the Worker, so it stays up if the Worker's daily request limit is used up (share links would not).
+The numbers come from `data/routes.json` and are worked out the same way as `build()` in `site/index.html`, so change both together.
+An unknown route redirects to `/`. If the page or data cannot be read, it redirects to `/?route=7`.
 
 ## Visitor count
 
@@ -77,7 +84,7 @@ One-time setup in Cloudflare (needs the account owner):
     npx wrangler@4 d1 create noseetranspo                  # put the printed database_id in wrangler.jsonc
     npx wrangler@4 d1 migrations apply DB --remote
     npx wrangler@4 secret put ADMIN_TOKEN                  # a long random string
-    npx wrangler@4 secret put HASH_SALT                    # another one; changing it later resets every rate limit
+    npx wrangler@4 secret put HASH_SALT                    # another one; do not change it later: browsers lose their votes and likes and can no longer delete their own comments, and rate limits reset
 
 Do not set `LOCAL_DEV` in Cloudflare. The API token the daily workflow deploys with must be allowed to use D1.
 
