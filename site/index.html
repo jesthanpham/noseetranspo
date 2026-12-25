@@ -17,7 +17,7 @@
 <meta property="og:image:alt" content="NoSeeTranspo: How late is your bus? Over a map of Ottawa's bus routes.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#151515">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23ffb81c'/%3E%3Cpath d='M9 25V7h4.6l5.2 10.4V7H23v18h-4.6l-5.2-10.4V25z' fill='%23151515'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23151515'/%3E%3Cpath d='M6 23.5V8.5a5 5 0 0 1 5-5h10a5 5 0 0 1 5 5v15a3.333 3.333 0 0 1 -6.666 0a3.333 3.333 0 0 1 -6.666 0a3.333 3.333 0 0 1 -6.666 0z' fill='%23ffb81c'/%3E%3Crect x='8.5' y='8' width='15' height='8.5' rx='2' fill='%23151515'/%3E%3Cellipse cx='13' cy='12.2' rx='1.5' ry='2.1' fill='%23ffb81c'/%3E%3Cellipse cx='19' cy='12.2' rx='1.5' ry='2.1' fill='%23ffb81c'/%3E%3Ccircle cx='10.2' cy='20.5' r='1.3' fill='%23151515'/%3E%3Ccircle cx='21.8' cy='20.5' r='1.3' fill='%23151515'/%3E%3C/svg%3E">
 <link rel="preload" href="/assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 @font-face { font-family: "Archivo"; src: url("/assets/fonts/archivo.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
@@ -69,8 +69,6 @@ canvas:focus-visible { outline: 3px solid var(--amber); outline-offset: -3px; }
 .hdr nav { display: flex; flex-wrap: wrap; justify-content: flex-end; column-gap: 1.25rem; font-size: .875rem; color: #b8b8b8; }
 .hdr nav a { padding: .5rem 0; text-decoration: none; white-space: nowrap; }
 .hdr nav a:hover { color: #fff; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
-.navbtn { display: none; }   /* phones only */
-.navmore { display: contents; }
 
 .legend { display: flex; flex: none; align-items: center; gap: 1.1rem; margin-left: .75rem; font-size: .8125rem; color: #d4d4d4; }
 .keys { display: flex; align-items: center; gap: 1.1rem; }
@@ -163,15 +161,6 @@ canvas:focus-visible { outline: 3px solid var(--amber); outline-offset: -3px; }
   .hdr { padding-top: .5rem; padding-bottom: .5rem; }
   .hdr .name { font-size: 1.1rem; }
   .hdr nav { column-gap: .8rem; font-size: .8125rem; align-items: center; }
-  /* the rest of the links open under a Menu button */
-  .navbtn { display: inline-flex; align-items: center; min-height: 2.25rem; padding: 0 .7rem; color: #f4f4f4; background: rgba(21,21,21,.7); border: 1px solid #6b6b6b; border-radius: 4px; font-weight: 700; cursor: pointer; }
-  .navbtn[aria-expanded="true"] { border-color: #f4f4f4; }
-  .navbtn[hidden] { display: none; }
-  .navmore { display: none; position: absolute; z-index: 8; top: calc(100% - .2rem); right: var(--edge); flex-direction: column; min-width: 11.5rem; padding: .2rem 1rem; color: #f4f4f4; background: #151515; border: 1px solid #4a4a4a; border-radius: 4px; font-size: 1rem; }
-  .hdr nav.open .navmore { display: flex; }
-  .hdr .navmore:not(.flat) a { padding: .75rem 0; }
-  .hdr .navmore:not(.flat) a + a { border-top: 1px solid #333; }
-  .hdr .navmore.flat { display: contents; font-size: inherit; }   /* the numbers did not load: one link left, shown in the header itself */
   .msw { min-height: 2.75rem; }
   .a-actions button { min-height: 2.75rem; }
   .controls { gap: .6rem; }
@@ -427,8 +416,10 @@ th, td { white-space: nowrap; }
 .thumb.up[aria-pressed="true"] { background: var(--amber); }
 .thumb.down[aria-pressed="true"] { background: var(--hot); }
 @media (forced-colors: active) { .thumb.up[aria-pressed="true"], .thumb.down[aria-pressed="true"], .hv-b button[aria-pressed="true"], .hv-b button.down[aria-pressed="true"], .results li[aria-selected="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; } .hv-b button[aria-pressed="true"] svg { fill: HighlightText; } }
-.r-verdict { margin-top: 1.5rem; min-height: 1.5em; font-size: 1.25rem; font-weight: 600; }
-@media (max-width: 480px) { .r-verdict { display: flex; align-items: flex-end; min-height: 3.2em; font-size: 1.125rem; } }   /* room for two lines, so the buttons stay put after a vote */
+.r-after { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; margin-top: .75rem; }   /* the reply to a vote, then the totals */
+.r-verdict { font-size: 1.25rem; font-weight: 600; }
+.r-verdict:empty { display: none; }
+@media (max-width: 480px) { .r-verdict { font-size: 1rem; } .r-after .r-tot { font-size: .8125rem; } }
 #rbody::placeholder { color: #6a6a6a; opacity: 1; }
 .r-nm { flex: 1 1 12rem; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; align-items: last baseline; justify-content: space-between; column-gap: 1rem; }
 .r-share { min-height: 2.75rem; margin-block: -.6rem; padding: 0; font-size: .9375rem; color: var(--rq); background: none; border: 0; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
@@ -443,6 +434,12 @@ th, td { white-space: nowrap; }
 .r-facts dt { color: var(--rq); font-size: .9375rem; }
 .r-facts dd { font-weight: 800; font-stretch: 66%; font-size: clamp(2rem, 3.4vw, 2.75rem); line-height: 1; font-variant-numeric: tabular-nums; }
 .r-facts dd small { display: block; margin-top: .3rem; font-size: .9375rem; font-weight: 400; font-stretch: 100%; color: var(--rq); line-height: 1.3; }
+@media (max-width: 560px) {   /* three across on a phone too, each only as wide as its text */
+  .r-facts { grid-template-columns: repeat(3, auto); justify-content: space-between; gap: .75rem; }
+  .r-facts dt, .r-facts dd small { font-size: .8125rem; white-space: nowrap; }
+  .r-facts dd { font-size: 1.75rem; }
+}
+@media (max-width: 350px) { .r-facts { gap: .5rem; } .r-facts dt, .r-facts dd small { font-size: .75rem; letter-spacing: -.01em; } }
 .vlist { max-width: 30rem; }
 .vrow { display: flex; flex-wrap: wrap; align-items: center; column-gap: 1rem; padding: .25rem 0; border-bottom: 1px solid var(--rline); }
 .vrow .vpick { flex: 1 1 11rem; min-width: 0; min-height: 2.75rem; display: flex; align-items: center; gap: .6rem; text-align: left; }
@@ -523,7 +520,7 @@ th, td { white-space: nowrap; }
 .adm { grid-column: 1 / -1; font-size: .9375rem; font-variant-numeric: tabular-nums; }
 .adm ul { list-style: none; margin: .4rem 0; padding: 0; max-height: 10rem; overflow-y: auto; }
 .adm button { min-height: 2.5rem; padding: 0; background: none; border: 0; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
-.r-tot { margin-top: .75rem; color: var(--rq); font-size: .9375rem; font-variant-numeric: tabular-nums; }
+.r-tot { flex: none; color: var(--rq); font-size: .9375rem; font-variant-numeric: tabular-nums; }
 .r-tot:empty { display: none; }
 .r-msg, .r-cerr { min-height: 1.5em; margin-top: .4rem; color: var(--rerr); font-size: .9375rem; }
 .r-msg:empty { min-height: 0; margin: 0; }
@@ -629,14 +626,14 @@ th, td { white-space: nowrap; }
 <section class="first" id="first" aria-label="Map of late buses">
   <header class="hdr" id="hdr">
     <p class="brand"><a class="name" href="#top">NoSeeTranspo</a><a class="by" href="https://benzpham.com" target="_blank" rel="noopener">by Benz Pham</a></p>
-    <nav aria-label="Main" id="nav"><a href="#rate">Rate your route</a><button type="button" class="navbtn" id="navbtn" aria-expanded="false" aria-controls="navmore">Menu</button><span class="navmore" id="navmore"><a href="#hours">By the hour</a><a href="#how">How it's built</a><a href="/how-we-measure">How we measure</a></span></nav>
+    <nav aria-label="Main" id="nav"><a href="#how">How it's built</a></nav>
   </header>
 
   <div class="figblock" id="figblock">
     <h1 class="fig wait" id="fig" tabindex="-1"><span class="num" id="bignum">&ndash;</span><span class="unit">min late</span></h1>
     <p class="line" id="line">Loading the numbers.</p>
     <p class="miss" id="miss" role="status"></p>
-    <noscript><style>#line,#find,#ratebtn,#controls,#zoom,.hdr nav a[href^="#"],.hdr .navbtn{display:none}.hdr .navmore{display:contents}</style><p class="line">This page needs JavaScript to show the numbers.</p></noscript>
+    <noscript><style>#line,#find,#ratebtn,#controls,#zoom,.hdr nav a[href^="#"]{display:none}</style><p class="line">This page needs JavaScript to show the numbers.</p></noscript>
     <div class="go">
     <form class="find" id="find" role="search" autocomplete="off" onsubmit="this.dataset.go = 1; return false">
       <label class="sr-only" for="q">Find your route</label>
@@ -692,7 +689,7 @@ th, td { white-space: nowrap; }
           <span><i style="background:#ffb81c"></i>2 to 5 min</span>
           <span><i style="background:#ff5a3c"></i>Over 5 min</span>
         </div>
-        <a href="#about">Dot positions are illustrative</a>
+        <a href="#about">Replay, not live buses</a>
       </div>
     </div>
   </div>
@@ -719,7 +716,7 @@ th, td { white-space: nowrap; }
   var MAX_DOTS = 40;              // per route
   var BUS_M_PER_MIN = 200;        // illustrative speed along the line, metres per simulated minute
   var SPEED = 8;                  // replay minutes per real second (slow enough that rush hour lasts a while)
-  var MIN_HOUR_ARR = 20, MIN_RANK_ARR = 200, DBT_TESTS = 38;
+  var MIN_HOUR_ARR = 20, MIN_RANK_ARR = 200, DBT_TESTS = 38, DBT_WARN = 3;   // DBT_WARN: the tests in dbt/tests set to severity warn
   var PV_MIN_ROUTES = 3, PV_MIN_VOTES = 15;   // The people's vote shows once this many routes have dislikes and this many votes are in
   var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var BUSY_ARR = 215;              // routes with at least this many arrivals in the data get the stronger line tier
@@ -1183,7 +1180,9 @@ th, td { white-space: nowrap; }
   // Leaving a picked hour (another route, all routes, Esc): the average comes back, and the replay runs again if it was running.
   function leaveHour() { if (state.hour === null) return; state.hour = null; if (state.resume) setPlaying(true); }
   function dropHour() { if (state.hour === null) return; state.hour = null; renderFirst(); }   // the clock moved on, so the day's number comes back
-  function setPlaying(p) { state.playing = p; if (p) dropHour(); $("play").textContent = p ? "Pause" : "Play"; }
+  function setPlaying(p) { state.playing = p; if (p) { dropHour(); dmHold(false); } $("play").textContent = p ? "Pause" : "Play"; }
+
+  function togglePlay() { var p = !state.playing; setPlaying(p); dmHold(!p); }
 
   // ---- map picking ----
   function pickAt(px, py) {
@@ -1205,15 +1204,15 @@ th, td { white-space: nowrap; }
 
   // ---- route selection and the analysis ----
   function scrollToEl(el) { el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" }); }
-  // The big figure counts from what it shows now to the new value (from 0.0 on first load).
-  var bigAnim = 0, bigNow = 0, bigTimer = 0, bigTo = 0;
+  // The big figure counts from what it shows now to the new value. The first one is shown as is, so nobody reads a number that is still climbing.
+  var bigAnim = 0, bigNow = null, bigTimer = 0, bigTo = 0;
   function setBig(v) {
     var el = $("bignum");
     if (bigAnim) cancelAnimationFrame(bigAnim);
     clearTimeout(bigTimer);
     // Same colours as the legend under the map, going by the number as shown (1.98 reads "2.0", so it is amber).
     el.style.color = numColor(v); bigTo = v;
-    if (reduce || !window.requestAnimationFrame || typeof v !== "number") { bigNow = v; el.textContent = fmt1(v); return; }
+    if (reduce || bigNow === null || !window.requestAnimationFrame || typeof v !== "number") { bigNow = v; el.textContent = fmt1(v); return; }
     var from = bigNow, t0 = null, dur = 800;
     function step(ts) {
       if (t0 === null) t0 = ts;
@@ -1284,7 +1283,7 @@ th, td { white-space: nowrap; }
       if (!few) setBig(sc.late);
       $("line").textContent = few ? "No arrivals counted yet" + (state.campus ? " on routes that serve " + campusName() : "") + "."
         : sc.hour !== null ? "How late " + who + " run at " + h12(sc.hour) + ", over " + state.hourSpan + "."
-        : (state.city ? "How late " + who + " ran on average, over " + spanText() + "." : "How late " + who + " ran on " + longDate(L.service_date) + ", on average.") + (sc.thin ? " Too few arrivals at " + h12(state.hour) + " to count." : "");
+        : (state.city ? (state.campus ? "The average bus delay this week on " + who : "Ottawa\'s average bus delay this week") + ". Now\u00a0you\u00a0have\u00a0proof." : "How late " + who + " ran on " + longDate(L.service_date) + ", on average.") + (sc.thin ? " Too few arrivals at " + h12(state.hour) + " to count." : "");
       paintBand(cityBand(sc));
       return;
     }
@@ -1409,10 +1408,6 @@ th, td { white-space: nowrap; }
       (share === null ? '' : '<div class="a-meter" aria-hidden="true"><span style="width:' + (share * 100).toFixed(1) + '%"></span></div>') +
       '<p class="a-foot">' + (share === null ? '' : 'On time means 1 minute early to 5 minutes late. ') + '<span id="a-count">' + esc(foot) + '</span></p></div></div>';
   }
-  function dayVsUsual(avg) {
-    var L = state.summary.latest, a = +fmt1(avg), b = +fmt1(L.avg_min_late), day = longDate(L.service_date).split(",")[0];
-    return ' The average is ' + fmt1(a) + (Math.abs(a - b) < 0.3 ? '.' : '. ' + day + ' was ' + fmt1(b) + '.');
-  }
   function cityHours() {
     var H = state.hourTot, rows = [], maxL = 0, i, bars = "", ticks = "";
     for (i = 0; i < 24; i++) {
@@ -1430,8 +1425,8 @@ th, td { white-space: nowrap; }
       }
       ticks += '<li>' + (i % 6 === 0 ? h12(i) : i % 3 === 0 ? '<span class="t3">' + h12(i) + '</span>' : "") + '</li>';
     }
-    var sum = 0, cnt = 0; H.forEach(function (T) { sum += T.wsum; cnt += T.arr; });
-    return '<h3 id="hours">Late by the hour</h3><p class="sub">Average minutes late over ' + state.hourSpan + ', all routes.' + (cnt ? dayVsUsual(sum / cnt) : '') + '' + onMap(' Pick an hour to see it on the map.') + '</p>' +
+    var bad = -1; rows.forEach(function (r, h) { if (r.ranked && (bad < 0 || r.late > rows[bad].late)) bad = h; });   // the worst hour with enough arrivals to compare
+    return '<h3 id="hours">Late by the hour</h3><p class="sub">Minutes late, hour by hour.' + (bad < 0 ? '' : ' Avoid ' + h12(bad).replace(' ', '\u00a0')) + '</p>' +
       '<div class="hchart"><ol class="strip">' + bars + '</ol><ol class="hours" aria-hidden="true">' + ticks + '</ol></div>' +
       (rows.some(function (r) { return r.late !== null && !r.ranked; }) ? '<p class="fine">Grey dashed bars had fewer than ' + MIN_RANK_ARR + ' arrivals across the city, too few to compare.</p>' : '');
   }
@@ -1449,15 +1444,13 @@ th, td { white-space: nowrap; }
       '<dl class="gkey">' + parts.map(function (p) { return '<div><dt><i class="' + p[0] + '"></i>' + p[1] + '</dt><dd>' + nf(p[2]) + '<small>' + pct1(p[2] / tot) + '</small></dd></div>'; }).join("") + '</dl>' +
       '<p class="g-def">No trace means no cancellation notice and no GPS signal. Some may have run with their tracker off. <a href="/how-we-measure#went-missing">How we count these</a></p>' + end;
   }
-  // How many complete days sit in a date range (dates are YYYY-MM-DD, so they compare as text).
-  function completeDays(from, to) { return state.fullDates.filter(function (d) { return d >= from && d <= to; }).length; }
   function pipeHtml() {
     var steps = [
       ["Collected", "Every minute, a script on AWS Lambda grabs OC Transpo's live feed of where every bus is."],
       ["Saved", "The raw files go to S3 untouched, so any day can be rebuilt."],
       ["Timed", "Every morning, GitHub Actions runs Python that turns GPS positions into arrival times at the scheduled stops."],
       ["Averaged", "BigQuery and SQL work out the averages on this page."],
-      ["Checked", DBT_TESTS + " automatic checks (dbt tests) run on the numbers. If one fails, the page doesn't update."]
+      ["Checked", DBT_TESTS + " automatic checks (dbt tests) run on the numbers. " + (DBT_TESTS - DBT_WARN) + " of them stop the page from updating if they fail. The other " + DBT_WARN + " only warn."]
     ];
     return '<section class="sec pipe-sec" id="how"><div class="sec-in"><h3>How it\'s built</h3>' +
       '<ol class="pipe">' +
@@ -1478,9 +1471,8 @@ th, td { white-space: nowrap; }
   }
   function shameHtml() {
     var worstList = state.hs.slice(0, 10), hs0 = state.hs[0];
-    var hsDays = hs0 ? completeDays(hs0.from_date, hs0.to_date) : 0;
     var PL = ["worst", "second worst", "third worst"], PN = ["1", "2", "3"], top0 = worstList[0] ? worstList[0].avg_min_late : 1;
-    return !hs0 ? '' : '<div class="worst"><h3>Hall of Shame</h3><p class="sub">Average minutes late' + (hsDays ? ' over ' + hsDays + (hsDays === 1 ? ' full day' : ' full days') : '') + ' since ' + shortDate(hs0.from_date) + '.' + (state.routes.length ? onMap(' Pick one to see it on the map.') : '') + '</p><ol class="hall' + (reduce ? ' up' : '') + '" id="hall" role="list">' +
+    return !hs0 ? '' : '<div class="worst"><h3>Hall of Shame</h3><p class="sub">This week\'s most infamous stragglers. <em>(psttt, it\'s like always the 7)</em></p><ol class="hall' + (reduce ? ' up' : '') + '" id="hall" role="list">' +
       worstList.map(function (r, i) {
         var ok = !!state.byNum[r.route_short_name], nmx = esc(tidy(r.route_long_name));
         if (i < 3) {
@@ -1652,7 +1644,7 @@ th, td { white-space: nowrap; }
     var five = state.hs.slice(0, 5).filter(function (r) { return state.byNum[r.route_short_name]; });
     if (five.length) picks = '<div class="picks"><p>Or start with the five worst:</p><ul>' + five.map(function (r) { return '<li><button type="button" data-rpick="' + esc(r.route_short_name) + '" aria-label="Route ' + esc(r.route_short_name) + '"><span class="pn">' + esc(r.route_short_name) + '</span></button></li>'; }).join("") + '</ul></div>';
     return '<section class="sec rate" id="rate" aria-labelledby="rate-h"><div class="sec-in rate-grid">' +
-      '<div class="rate-pick"><h3 id="rate-h" tabindex="-1">Rate your route</h3><p class="sub">Ride this route? Rate it. Anonymous, no sign-up.</p>' +
+      '<div class="rate-pick"><h3 id="rate-h" tabindex="-1">Rate your route</h3><p class="sub">You&#39;ve got time, the bus isn&#39;t here yet.</p>' +
       '<form class="rfind" id="rfind" role="search" autocomplete="off"><label class="sr-only" for="rq">Route number or name</label>' +
       '<input id="rq" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="rlist" placeholder="Route number or name" spellcheck="false" enterkeyhint="go">' +
       '<ul class="rlist" id="rlist" role="listbox" aria-label="Matching routes" hidden></ul><p class="sr-only" id="rstatus" role="status" aria-live="polite"></p></form>' + picks + '</div>' +
@@ -1744,14 +1736,78 @@ th, td { white-space: nowrap; }
     var b = e.target.closest && e.target.closest("[data-like]");
     if (b) likeComment(b.getAttribute("data-like"), b);
   });
-  // A nudge in the empty comment box, picked from what the numbers say about the route.
+  // A nudge in the empty comment box. {n} is the route, {l} its average minutes late, {p} its share on time.
+  var ASK = {
+    late: [   // averages 5 min late or more
+      "The {n} averages {l} min late. What's your worst wait?",
+      "{l} min late on average. Does that sound right?",
+      "Only {p} of {n} arrivals are on time. Feel about right?",
+      "How early do you leave to make up for the {n}?",
+      "What has the {n} made you late for?",
+      "Longest you've waited for the {n}?",
+      "What's your backup when the {n} doesn't show?",
+      "Where does the {n} usually get stuck?"
+    ],
+    good: [   // 70% on time or better
+      "The numbers say the {n} is mostly on time. Does that match your ride?",
+      "{p} of {n} arrivals are on time. Lucky, or is it just good?",
+      "What does the {n} get right?",
+      "Do you trust the {n} enough to cut it close?",
+      "Is the {n} the best route you take?"
+    ],
+    any: [
+      "What's the {n} like? Late, packed, never shows?",
+      "Describe the {n} in three words.",
+      "What should a first-timer know about the {n}?",
+      "When is the {n} at its worst?",
+      "When is the {n} actually empty?",
+      "Can you ever get a seat on the {n}?",
+      "Where do you get on the {n}?",
+      "Which stop does everyone get off at?",
+      "Where do you take the {n}?",
+      "How often do you ride the {n}?",
+      "How's the {n} in the snow?",
+      "How's the {n} on weekends?",
+      "How's the {n} at rush hour?",
+      "How's the {n} late at night?",
+      "Morning {n} or evening {n}: which is worse?",
+      "What would you fix first on the {n}?",
+      "Does the {n} need more buses?",
+      "Would you take the {n} to an exam?",
+      "Would you take the {n} to a job interview?",
+      "Do you make your transfer from the {n}?",
+      "Ever had two {n}s show up at once?",
+      "Ever watched the {n} drive right past you?",
+      "Ever given up on the {n} and walked?",
+      "What's the best thing about the {n}?",
+      "What's the most annoying thing about the {n}?",
+      "What's your {n} story?",
+      "Rate your last ride on the {n}.",
+      "How was the {n} today?",
+      "Has the {n} been better or worse lately?",
+      "Is there a better way to go than the {n}?",
+      "Does the app ever get the {n} right?",
+      "Best spot to sit on the {n}?",
+      "What do you do while you wait for the {n}?",
+      "Is the {n} worth waiting for?",
+      "Is the {n} mostly students or people going to work?",
+      "What would you tell OC Transpo about the {n}?",
+      "If the {n} disappeared, what would you do?",
+      "Would you miss the {n}?",
+      "Finish the sentence: the {n} is always..."
+    ]
+  };
+  // Dealt like a deck of cards: nothing repeats until every line that fits has been used. A route keeps its line until the page is reloaded.
+  var askUsed = Object.create(null), askFor = Object.create(null);
   function prompt(rt) {
-    if (rt.rank && rt.late >= 5) return "The " + rt.num + " averages " + fmt1(rt.late) + " min late. What's your worst wait?";
-    if (rt.rank && rt.ot >= .7) return "The numbers say the " + rt.num + " is mostly on time. Does that match your ride?";
-    return "What's the " + rt.num + " like? Late, packed, never shows?";
+    if (askFor[rt.num]) return askFor[rt.num];
+    var fits = ASK.any.concat(rt.rank && rt.late >= 5 ? ASK.late : [], rt.rank && rt.ot >= .7 ? ASK.good : []);
+    var left = fits.filter(function (t) { return !askUsed[t]; });
+    if (!left.length) { askUsed = Object.create(null); left = fits; }
+    var t = left[Math.floor(Math.random() * left.length)]; askUsed[t] = true;
+    return (askFor[rt.num] = t.replace(/\{n\}/g, rt.num).replace("{l}", fmt1(rt.late)).replace("{p}", pct(rt.ot)));
   }
   function verdict(rt, v) {
-    if (!v) return "Do you like the " + rt.num + "?";
     if (!rt.rank) return "Noted. Too few arrivals to check that against yet.";
     // a good route by the data: under 2 min late, or up to 5 and in the better half of the ranking
     var good = rt.late < 2 || (rt.late <= 5 && rt.rank > state.ranked.length / 2);
@@ -1787,7 +1843,7 @@ th, td { white-space: nowrap; }
     var v = api.mine[rt.num] || 0;
     var u = document.querySelector("#rstage [data-vote=up]"), d = document.querySelector("#rstage [data-vote=down]");
     u.setAttribute("aria-pressed", v > 0 ? "true" : "false"); d.setAttribute("aria-pressed", v < 0 ? "true" : "false");
-    vp.textContent = verdict(rt, v);
+    vp.textContent = v ? verdict(rt, v) : "";   // the buttons speak for themselves until there is a vote to answer
     $("rtot").textContent = totalsText(rt.num);
   }
   function votePop(want) {
@@ -1848,8 +1904,8 @@ th, td { white-space: nowrap; }
     }
     if (!rt) { st.innerHTML = sayHtml(); return; }
     st.innerHTML = '<div class="r-id"><span class="r-num">' + esc(rt.num) + '</span><div class="r-nm"><span class="r-name">' + esc(plain(rt)) + '</span><button type="button" class="r-share" data-share="' + esc(rt.num) + '">Share this route</button></div><button type="button" class="r-x" data-unrate aria-label="Close route ' + esc(rt.num) + '" title="Close">&times;</button></div><p class="r-shared" id="rshared" role="status"></p>' +
-      '<p class="r-verdict" id="rverdict"' + (rt === state.sel ? '' : ' role="status"') + '></p><div class="r-vote" role="group" aria-label="Your vote on route ' + esc(rt.num) + '"><button type="button" class="thumb up" data-vote="up" aria-pressed="false">' + UP + '<span>Like</span></button><button type="button" class="thumb down" data-vote="down" aria-pressed="false">' + DOWN + '<span>Dislike</span></button></div>' +
-      '<p class="r-tot" id="rtot"></p><p class="r-msg" id="rvmsg" role="alert"></p>' +
+      '<div class="r-vote" role="group" aria-label="Your vote on route ' + esc(rt.num) + '"><button type="button" class="thumb up" data-vote="up" aria-pressed="false">' + UP + '<span>Like</span></button><button type="button" class="thumb down" data-vote="down" aria-pressed="false">' + DOWN + '<span>Dislike</span></button></div><div class="r-after"><p class="r-verdict" id="rverdict"' + (rt === state.sel ? '' : ' role="status"') + '></p>' +
+      '<p class="r-tot" id="rtot"></p></div><p class="r-msg" id="rvmsg" role="alert"></p>' +
       (rt === state.sel ? '' : !rt.rank ? '<p class="r-few">Too few arrivals to rank yet.</p>' : '<dl class="r-facts"><div><dt>Late on average</dt><dd>' + fmt1(rt.late) + ' min</dd></div><div><dt>On time</dt><dd>' + pct(rt.ot) + '<small>of ' + nf(rt.arr) + ' arrivals</small></dd></div>' +
       (rt.rank ? '<div><dt>Rank, worst first</dt><dd>#' + rt.rank + '<small>of ' + state.ranked.length + ' routes</small></dd></div>' : '') + '</dl>' + (rt.rank ? '' : '<p class="r-few">Too few arrivals to rank yet.</p>')) +   // the first screen already shows these for the picked route
       '<div class="r-talk"><h4 id="rch" tabindex="-1">Comments on route ' + esc(rt.num) + '</h4>' +
@@ -2171,7 +2227,7 @@ th, td { white-space: nowrap; }
   }
   // Comments drift across the map from right to left, one lane each, like a live-stream chat.
   // Two lanes right under the header. Wide screens with motion allowed only; otherwise the plain list stays.
-  var dm = { lanes: [], next: 0, live: {}, routes: {}, timer: null };
+  var dm = { lanes: [], next: 0, live: {}, routes: {}, timer: null, held: false };   // lanes: the newest comment in each
   function dmOn() { return !reduce && !feedBand() && api.ok === true && !!document.body.animate; }
   function dmSync() {
     var on = dmOn(), f = $("feed");
@@ -2182,15 +2238,15 @@ th, td { white-space: nowrap; }
     if (!on && dm.timer) { clearInterval(dm.timer); dm.timer = null; }
   }
   function dmTick() {
-    if (!dmOn() || document.hidden) return;
+    if (!dmOn() || dm.held || document.hidden) return;
     var first = $("first"), box = first.getBoundingClientRect();
     if (box.bottom < 80) return;                                  // the map is scrolled away
     var items = (feed.cache[feedScope()] || []).filter(function (c) { return !dm.live[c.id] && (!state.routes.length || state.byNum[c.route]); });
     if (!state.sel) items = items.filter(function (c) { return !dm.routes[c.route]; });   // one busy commenter can't fill the strip
     if (!items.length) return;
     var top = 58, laneH = 40, n = $("fig").getBoundingClientRect().top - box.top < top + 2 * laneH ? 1 : 2;                              // two lanes right under the header, clear of the map
-    var now = Date.now(), lane = -1, i;
-    for (i = 0; i < n; i++) { var k = (dm.next + i) % n; if (!(dm.lanes[k] > now)) { lane = k; break; } }
+    var lane = -1, i;
+    for (i = 0; i < n; i++) { var k = (dm.next + i) % n, prev = dm.lanes[k]; if (!prev || !prev.isConnected || prev.getBoundingClientRect().right + 160 <= box.right) { lane = k; break; } }   // free once its newest comment has cleared the right edge
     if (lane < 0) return;
     dm.next = lane + 1;
     var c = items[0], el = document.createElement("span"), b = document.createElement("b");
@@ -2204,9 +2260,14 @@ th, td { white-space: nowrap; }
     el.style.top = (top + lane * laneH + 10) + "px";
     $("dm").appendChild(el);
     var W = box.width, w = el.offsetWidth, speed = 192 + lane * 24, dur = (W + w) / speed * 1000;
-    dm.live[c.id] = true; dm.routes[c.route] = true; dm.lanes[lane] = now + (w + 160) / speed * 1000;   // the lane is free once this one has cleared the right edge
+    dm.live[c.id] = true; dm.routes[c.route] = true; dm.lanes[lane] = el;
     var a = el.animate([{ transform: "translateX(" + W + "px)" }, { transform: "translateX(" + (-w - 10) + "px)" }], { duration: dur, easing: "linear" });
     a.onfinish = function () { el.remove(); delete dm.live[c.id]; delete dm.routes[c.route]; };
+  }
+  // Pause stops the comments along with the dots.
+  function dmHold(on) {
+    dm.held = on;
+    Array.prototype.forEach.call($("dm").children, function (el) { (el.getAnimations ? el.getAnimations() : []).forEach(function (a) { if (on) a.pause(); else a.play(); }); });
   }
   function wireFeed() {
     $("feed-list").addEventListener("click", function (e) {
@@ -2327,7 +2388,7 @@ th, td { white-space: nowrap; }
   }
 
   function wire() {
-    $("play").addEventListener("click", function () { setPlaying(!state.playing); });
+    $("play").addEventListener("click", togglePlay);
     var held = false, moved = false;   // the replay was running when the slider was grabbed; the slider has moved since
     $("scrub").addEventListener("pointerdown", function () {   // hold the time still under a finger
       if (!state.playing) return; setPlaying(false); held = true; moved = false;
@@ -2349,7 +2410,7 @@ th, td { white-space: nowrap; }
       draw(); readout(true);
     });
     document.addEventListener("keydown", function (e) {
-      if (e.code === "Space" && (e.target === document.body || e.target.id === "scrub") && state.vis && !e.shiftKey) { e.preventDefault(); setPlaying(!state.playing); }
+      if (e.code === "Space" && (e.target === document.body || e.target.id === "scrub") && state.vis && !e.shiftKey) { e.preventDefault(); togglePlay(); }
       if (e.key === "Escape" && e.target !== input && (e.target.id === "scrub" || !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))) { if (!state.vis) return; if (state.hour !== null) { leaveHour(); renderFirst(); } else if (state.sel) unfocusRoute(); else if (state.mode !== "home") resetView(); }   // further down the page Esc has nothing to close
     });
     window.addEventListener("resize", resize);
@@ -2423,7 +2484,7 @@ th, td { white-space: nowrap; }
     canvas.addEventListener("pointerleave", function () { tip.hidden = true; });
     canvas.addEventListener("click", function (e) {
       if (state.dragged) { state.dragged = false; return; }
-      if (e.detail > 1 || $("msw").classList.contains("open") || $("nav").classList.contains("open")) return;   // the first click outside just closes the filters or the menu
+      if (e.detail > 1 || $("msw").classList.contains("open")) return;   // the first click outside just closes the filters
       var p = where(e), rt = pickAt(p[0], p[1]);
       if (rt) pickRoute(rt); else if (state.sel) unfocusRoute();
     });
@@ -2499,14 +2560,6 @@ th, td { white-space: nowrap; }
     wireSearch();
   }
 
-  // The phone menu works before the numbers load, and if they never do.
-  (function () {
-    function showNav(open) { $("nav").classList.toggle("open", open); $("navbtn").setAttribute("aria-expanded", open ? "true" : "false"); }
-    $("navbtn").addEventListener("click", function () { showNav(!$("nav").classList.contains("open")); });
-    document.addEventListener("click", function (e) { if (!(e.target.closest && e.target.closest("#navbtn"))) showNav(false); });   // a link in it, or anywhere else
-    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && $("nav").classList.contains("open")) { e.stopImmediatePropagation(); showNav(false); $("navbtn").focus(); } }, true);   // closes only the menu
-    $("nav").addEventListener("focusout", function (e) { if (e.relatedTarget && !$("nav").contains(e.relatedTarget)) showNav(false); });   // tabbed past the last link
-  })();
 
   // Each file loads on its own: one retry, then null, and the page shows whatever the others can.
   function fetchJson(u) { return fetch(u).then(function (r) { if (!r.ok) throw new Error(u); return r.json(); }); }
@@ -2539,7 +2592,6 @@ th, td { white-space: nowrap; }
     if (noRoutes) {
       $("find").hidden = $("ratebtn").hidden = true; $("msw").style.display = $("mfilt").style.display = "none";
       $("controls").style.visibility = "hidden";   // not removed: the map is framed around it
-      Array.prototype.forEach.call(document.querySelectorAll('.hdr nav a[href="#rate"], .hdr nav a[href="#hours"]'), function (a) { a.hidden = true; });
     }
     var what = [noRoutes && "route numbers", state.noMap && "map"].filter(Boolean);
     if (what.length) $("miss").innerHTML = "The " + what.join(" and the ") + " did not load. <button type=\"button\" onclick=\"location.reload()\">Try again</button>";
@@ -2582,7 +2634,6 @@ th, td { white-space: nowrap; }
     $("stage").removeAttribute("tabindex");
     $("note").textContent = "";
     Array.prototype.forEach.call(document.querySelectorAll('.hdr nav a[href^="#"]'), function (a) { a.hidden = true; });
-    $("navbtn").hidden = true; $("navmore").classList.add("flat");   // one link left: no menu needed
     $("line").textContent = "The numbers did not load.";
     $("miss").innerHTML = '<button type="button" onclick="location.reload()">Try again</button>';
     if (window.console) console.error(err);
