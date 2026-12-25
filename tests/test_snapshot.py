@@ -56,8 +56,9 @@ def test_first_run_stores_version(env, monkeypatch):
 
 
 def test_unchanged_zip_is_not_stored_again(env, monkeypatch):
-    first = run(monkeypatch, gtfs_zip())
-    second = run(monkeypatch, gtfs_zip())
+    body = gtfs_zip()  # built once: a zip stores the time it was made, so two builds can differ
+    first = run(monkeypatch, body)
+    second = run(monkeypatch, body)
     assert second == {"changed": False, "version": first["version"]}
     assert len(zips(env)) == 1
 
