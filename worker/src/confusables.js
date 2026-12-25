@@ -25,6 +25,9 @@ for (let i = 0; i < words.length; i += 2) MAP.set(parseInt(words[i], 16), words[
 // leaves them alone, so they are handled here, before any normalizing.
 const RUNS = [0x249c, 0x24b6, 0x24d0, 0x1f110, 0x1f130, 0x1f150, 0x1f170, 0x1f1e6];
 for (const start of RUNS) for (let i = 0; i < 26; i++) MAP.set(start + i, String.fromCharCode(97 + i));
+// filled and dingbat circled digits, which NFKC leaves alone
+for (const start of [0x24f5, 0x2776, 0x2780, 0x278a]) for (let i = 0; i < 9; i++) MAP.set(start + i, String(i + 1));
+MAP.set(0x24ff, "0");
 
 export function foldConfusables(text) {
   let out = "";

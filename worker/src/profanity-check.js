@@ -16,15 +16,18 @@ for (const w of WORDS) {
   SINGLE.add(w);
   if (collapseAll(w).length >= 4) FULL.add(collapseAll(w));
 }
+// ordinary words that only hit because a listed word collapses onto them
+const CLEAN = new Set(["cone", "cons", "cris", "crise"]);
+const CLEAN_TOKENS = new Set(["spicy", "spiced", "spices", "spicing"]);
 const WILD = WORDS.filter(w => !w.includes(" ") && w.length >= 4);
 
 // lowercase, drop accents, undo common character swaps
 export function foldForProfanity(text) {
-  const s = String(text).normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const s = String(text).normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
   // Swap digits and symbols for letters only inside a word that has a real letter or wildcard,
   // so a bus route like "455" stays a number instead of turning into "ass".
   return s.replace(/[a-z0-9@$+!*]+/g, w => {
-    if (!/[a-z*]/.test(w)) return w;
+    if (!/[a-z*]/.test(w) || /^\d+s$/.test(w) || /^\d+h\d*$/.test(w)) return w; // "the 455s" is a route too
     return w.replace(/(?<=[a-z])!(?=[a-z])/g, "i").replace(/[01345@$+7]/g, c => FOLD[c]);
   });
 }
@@ -53,19 +56,20 @@ function tokensOf(folded) {
 }
 
 function wordHit(t) {
+  if (CLEAN_TOKENS.has(t)) return false;
   const forms = [t];
   for (const suf of SUFFIXES) if (t.length > suf.length + 1 && t.endsWith(suf)) forms.push(t.slice(0, -suf.length));
   for (const f of forms) {
     if (SINGLE.has(f) || SINGLE.has(collapseTwo(f))) return true;
     const c = collapseAll(f);
-    if (c.length >= 4 && FULL.has(c)) return true;
+    if (c.length >= 4 && FULL.has(c) && !CLEAN.has(f)) return true;
   }
   return false;
 }
 
 function tokenHit(t) {
   if (t.includes("*")) {
-    if (t.length >= 4 && WILD.some(w => w.length === t.length && [...t].every((ch, i) => ch === "*" || ch === w[i]))) return true;
+    if (t.length >= 4 && /[a-z]/.test(t) && WILD.some(w => w.length === t.length && [...t].every((ch, i) => ch === "*" || ch === w[i]))) return true;
     const plain = t.replace(/\*/g, "");
     return Boolean(plain) && wordHit(plain);
   }
@@ -73,11 +77,15 @@ function tokenHit(t) {
 }
 
 export function hasProfanity(text) {
-  const folded = foldForProfanity(foldConfusables(text));
-  const squashed = folded.replace(/[^a-z]/g, "");
+  // "cul-de-sac" is a street, not the listed French word
+  const folded = foldForProfanity(foldConfusables(text)).replace(/\bculs?[\s-]+de[\s-]+sacs?\b/g, " ");
+  const squashed = folded.replace(/\bsnigger/g, "snicker").replace(/[^a-z]/g, "");
   const asU = squashed.replace(/v/g, "u"); // "fvck": v standing in for u
   for (const c of CONTAINS) if (squashed.includes(c) || asU.includes(c)) return true;
   for (const p of PHRASES) if (p.length >= 8 && (squashed.includes(p) || asU.includes(p))) return true;
+  if (/\bgo\s+die\b/.test(folded)) return true; // too short for the squashed phrase match above
+  // "xx-yy" or "xx.yy": a listed word split by hyphens or periods
+  for (const m of folded.match(/[a-z]+(?:[-.][a-z]+)+/g) || []) if (wordHit(m.replace(/[-.]/g, ""))) return true;
   for (const t of tokensOf(folded)) {
     if (tokenHit(t) || (t.includes("v") && tokenHit(t.replace(/v/g, "u")))) return true;
   }

@@ -25,6 +25,7 @@ h1, h2 { font-stretch: 78%; font-weight: 700; line-height: 1.02; text-wrap: bala
 /* Header: same as the home page */
 .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 1rem; padding: .75rem var(--edge); background: #151515; color: #f4f4f4; }
 .top .name { font-weight: 800; font-stretch: 70%; font-size: 1.25rem; letter-spacing: .005em; text-decoration: none; }
+.top .name:hover { text-decoration: underline; text-decoration-thickness: 2px; }
 .top nav { font-size: .875rem; }
 .top nav a { display: inline-block; padding: .5rem 0; }
 .top :focus-visible { outline-color: var(--amber); }

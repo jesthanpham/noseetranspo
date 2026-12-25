@@ -26,5 +26,5 @@ export const WORDS = [
 ];
 
 // Unmistakable enough to catch even when glued to other letters ("fuckyou"). Kept tiny on purpose:
-// anything shorter or ambiguous ("nigger" sits inside "snigger", "cunt" inside "Scunthorpe") is whole-word only.
-export const CONTAINS = ["fuck", "nigga"];
+// anything shorter or ambiguous ("snigger" is rewritten first in profanity-check.js, "cunt" inside "Scunthorpe") is whole-word only.
+export const CONTAINS = ["fuck", "nigga", "nigger", "faggot"];
