@@ -685,8 +685,48 @@ class TestScheduleReplacedDuringService:
         assert {k: s["ever_canceled"] for k, s in got.items()} == {"new": True, "x": False}
         assert (got["new"]["last_relationship"], got["new"]["last_seen"]) == ("SCHEDULED", t)
 
-    def test_an_unreadable_old_schedule_leaves_the_ids_alone(self, s3, tmp_path):
-        put_static(s3, self.OLD, b"not a zip")
+    def test_a_cancellation_under_the_old_id_counts_after_todays_id_was_seen(self, s3, tmp_path):
+        put_static(s3, self.OLD, self.schedule(old=12))
+        put_static(s3, self.NEW, self.schedule(new=12))
+        for minute, (trip, status) in enumerate([("new", "SCHEDULED"), ("old", "CANCELED")]):
+            t = self.NOON + timedelta(minutes=minute)
+            update = {"trip_id": trip, "route_id": "95", "start_date": "20261203", "start_time": "12:00:00"}
+            feed = trip_update_feed([update | {"relationship": status}], header_ts=int(t.timestamp()))
+            put(s3, "trip_updates", t, feed)
+        (got,) = self.build(s3, tmp_path)["trip_statuses"]
+        assert (got["trip_id"], got["ever_canceled"], got["last_relationship"]) == ("new", True, "CANCELED")
+
+    def test_old_ids_are_read_from_the_newest_older_schedule_that_covers_the_day(self, s3, tmp_path):
+        put_static(s3, "20261130-aaaaaaaa", self.schedule(old=9))
+        put_static(s3, self.OLD, self.schedule(old=12))
+        ended = "calendar.txt", "service_id,start_date,end_date\nwk,20261101,20261202\n"
+        put_static(s3, "20261202-cccccccc", geo_zip(dict([ended])))
+        put_static(s3, self.NEW, self.schedule(new=12, early=9))
+        put_static(s3, "20261204-dddddddd", self.schedule(old=9))  # published after the day
+        self.drive(s3, "v1", "old", "12:00:00", self.NOON)
+        assert [t["trip_id"] for t in self.build(s3, tmp_path)["trips_seen"]] == ["new"]
+
+    @pytest.mark.parametrize(
+        "bad",
+        [
+            b"not a zip",
+            {"stop_times.txt": "trip_id,stop_id,stop_sequence\nold,a\n"},
+            {"stop_times.txt": "trip_id,stop_id,stop_sequence\nold,a," + "9" * 200_000 + "\n"},
+            {"calendar.txt": "service_id,start_date,end_date\nwk\n"},
+            {"trips.txt": "route_id\n95\n"},
+        ],
+        ids=["not a zip", "short stop_times row", "huge field", "short calendar row", "no trip ids"],
+    )
+    def test_an_unreadable_old_schedule_leaves_the_ids_alone(self, s3, tmp_path, bad):
+        if isinstance(bad, dict):
+            calendar = (
+                "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date"
+            )
+            calendar += "\nwk,1,1,1,1,1,1,1,20261201,20261231\n"
+            bad = geo_zip(
+                {"calendar.txt": calendar, "trips.txt": "route_id,service_id,trip_id\n95,wk,old\n"} | bad
+            )
+        put_static(s3, self.OLD, bad)
         put_static(s3, self.NEW, self.schedule(new=12))
         self.drive(s3, "v1", "old", "12:00:00", self.NOON)
         assert [t["trip_id"] for t in self.build(s3, tmp_path)["trips_seen"]] == ["old"]

@@ -122,8 +122,9 @@ Checked with a real key, around 1 a.m. Eastern (76 vehicles in service).
   has that number now. That hid one real ghost too (trip 22853110).
 - The feed also sends each trip's route and start time, so the id, route and start time together say which
   trip a bus means. When they fit the previous schedule and not today's, the daily job now swaps the id for
-  today's trip with the same route, block, stops and times (`reissued_trips` in `static.py`). No match, no
-  swap. It happens before anything else is worked out, so lateness and cancellations are fixed too.
+  today's trip with the same route, block, stops and times (`reissued_trips` in `static.py`). If no trip
+  matches, the id stays as it is, unless it now belongs to another trip. Then it is stored as
+  `<id> (previous schedule)`, so it can't count for that trip. It happens before anything else is worked out, so lateness and cancellations are fixed too.
 - Checked by running Dec 20 to 26 from the raw files with the old and new code. The old code gave the
   published numbers on all 7 days. Only Dec 24 changed. Dec 17 to 19 have no older schedule stored, so
   nothing can change there, and a mix-up on those days couldn't be found.
@@ -140,7 +141,10 @@ Checked with a real key, around 1 a.m. Eastern (76 vehicles in service).
 
 - Dec 24 went from 64.8% on time and 1.72 min late to 64.8% and 1.72: the added arrivals look like the rest.
   One impossible time (over 6 hours early) is gone.
-- The 13 left are in 8 blocks. Two (route 8, block 111-02) probably ran, on a bus stuck on an earlier label.
+- One more was found once the ids were right: bus 2531 drove trip 3189110 under an old id whose trip had one stop
+  more, and `int_trips_mislabelled` now catches it. So 136 came off, the hidden one went on, and 13 are left.
+- The 13 are in 7 blocks. Two (route 8, block 111-02) probably ran, on a bus stuck on an earlier label.
   Five are on blocks where no bus was seen all day. The rest can't be settled from positions alone.
 - Limits: only the schedule just before the day's one is checked. If an old id was reused for a trip on the
-  same route at the same start time, it is taken as today's trip.
+  same route at the same start time, it is taken as today's trip. The reverse is not handled: a few buses
+  finishing Dec 23 after midnight already sent ids from the new file. No count changed because of it.

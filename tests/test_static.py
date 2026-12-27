@@ -154,6 +154,27 @@ def test_a_label_that_does_not_fit_the_old_trip_is_left_alone():
         assert reissued([label], old, new) == {}, label
 
 
+def test_a_trip_that_kept_its_id_but_moved_is_left_alone():
+    old, new = {"x": ("63", "A", MORNING)}, {"x": ("63", "A", ["08:05:00", "08:15:00", "08:25:00"])}
+    assert reissued([("x", "63", "08:00:00")], old, new) == {}
+
+
+def test_times_and_stop_order_are_read_the_way_gtfs_allows():
+    # No leading zero, no departure at the first stop, rows out of order, a route without a short name.
+    schedule = zip_of(
+        {
+            "calendar_dates.txt": "service_id,date,exception_type\nwk,20261224,1\n",
+            "routes.txt": "route_id,route_long_name\n63,Tunney's\n",
+            "trips.txt": "route_id,service_id,trip_id\n63,wk,t1\n",
+            "stop_times.txt": "trip_id,stop_id,stop_sequence,arrival_time,departure_time\n"
+            "t1,b,10,8:10:00,8:10:00\nt1,a,9,8:05:00,\n",
+        }
+    )
+    trip = scheduled_trips(schedule, THURSDAY)["t1"]
+    assert (trip.route, trip.block, trip.start_time) == ("63", "", "08:05:00")
+    assert [stop for stop, _, _ in trip.stops] == ["a", "b"]
+
+
 def test_an_id_that_kept_its_trip_is_left_alone():
     # Same id, route and start, even if a later stop moved.
     old, new = {"x": ("63", "A", MORNING)}, {"x": ("63", "A", [*MORNING[:2], "08:25:00"])}
