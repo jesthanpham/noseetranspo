@@ -112,3 +112,39 @@ Checked with a real key, around 1 a.m. Eastern (76 vehicles in service).
   unseen trips are on blocks where no bus was seen all day.
 - The trip updates feed names the bus assigned to a trip (`vehicle.id`). We don't store it. It could
   settle some of the rest.
+
+## Found on 2026-12-27: buses on the old trip ids after a schedule change
+- OC Transpo published a new schedule on Dec 24 and renumbered the trips. 17 buses kept sending the old
+  ids for some or all of that day. We only knew the new ids, so 148 trips looked like ghosts.
+- 99 of the 148 were seen under an old id that isn't in the new schedule.
+- Another 36 were harder to spot, because old numbers get reused. The Dec 20 and Dec 24 files share 35,569
+  trip ids, and only 5,761 of those are the same trip. A bus on an old id could be credited to whatever trip
+  has that number now. That hid one real ghost too (trip 22853110).
+- The feed also sends each trip's route and start time, so the id, route and start time together say which
+  trip a bus means. When they fit the previous schedule and not today's, the daily job now swaps the id for
+  today's trip with the same route, block, stops and times (`reissued_trips` in `static.py`). If no trip
+  matches, the id stays as it is, unless it now belongs to another trip. Then it is stored as
+  `<id> (previous schedule)`, so it can't count for that trip. It happens before anything else is worked out, so lateness and cancellations are fixed too.
+- Checked by running Dec 20 to 26 from the raw files with the old and new code. The old code gave the
+  published numbers on all 7 days. Only Dec 24 changed. Dec 17 to 19 have no older schedule stored, so
+  nothing can change there, and a mix-up on those days couldn't be found.
+
+  | Day | Ghosts before | Ghosts now | Cancelled before | Cancelled now | Timepoint arrivals before | Now |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | Dec 20 | 49 | 49 | 25 | 25 | 16,069 | 16,069 |
+  | Dec 21 | 25 | 25 | 42 | 42 | 26,690 | 26,690 |
+  | Dec 22 | 22 | 22 | 10 | 10 | 28,201 | 28,201 |
+  | Dec 23 | 16 | 16 | 9 | 9 | 28,313 | 28,313 |
+  | Dec 24 | 148 | 13 | 8 | 8 | 27,675 | 28,215 |
+  | Dec 25 | 21 | 21 | 10 | 10 | 16,352 | 16,352 |
+  | Dec 26 | 15 | 15 | 5 | 5 | 19,075 | 19,075 |
+
+- Dec 24 went from 64.8% on time and 1.72 min late to 64.8% and 1.72: the added arrivals look like the rest.
+  One impossible time (over 6 hours early) is gone.
+- One more was found once the ids were right: bus 2531 drove trip 3189110 under an old id whose trip had one stop
+  more, and `int_trips_mislabelled` now catches it. So 136 came off, the hidden one went on, and 13 are left.
+- The 13 are in 7 blocks. Two (route 8, block 111-02) probably ran, on a bus stuck on an earlier label.
+  Five are on blocks where no bus was seen all day. The rest can't be settled from positions alone.
+- Limits: only the schedule just before the day's one is checked. If an old id was reused for a trip on the
+  same route at the same start time, it is taken as today's trip. The reverse is not handled: a few buses
+  finishing Dec 23 after midnight already sent ids from the new file. No count changed because of it.

@@ -609,3 +609,124 @@ def test_a_day_whose_only_schedule_is_unreadable_has_no_arrivals(s3, tmp_path):
     paths = daily.build_day(s3, BUCKET, DAY, tmp_path)
     assert pq.read_table(paths["arrivals"]).num_rows == 0
     assert pq.read_table(paths["trips_seen"]).num_rows == 1  # the day still loads
+
+
+class TestScheduleReplacedDuringService:
+    """A new schedule file renumbers the trips, but buses already out keep the old ids."""
+
+    NOON = utc(2026, 12, 3, 17, 0)
+    OLD, NEW = "20261201-aaaaaaaa", "20261203-bbbbbbbb"
+
+    def schedule(self, **starts):
+        """Trips {id: first departure hour}, each running stops a, b and c in ten minutes."""
+        return geo_zip(
+            {
+                "calendar.txt": "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,"
+                "start_date,end_date\nwk,1,1,1,1,1,1,1,20261201,20261231\n",
+                "trips.txt": "route_id,service_id,trip_id,shape_id,block_id\n"
+                + "".join(f"95,wk,{trip},s1,A\n" for trip in starts),
+                "stop_times.txt": "trip_id,stop_id,stop_sequence,arrival_time,departure_time\n"
+                + "".join(
+                    f"{trip},{stop},{n + 1},{hour}:0{n * 5}:00,{hour}:0{n * 5}:00\n"
+                    for trip, hour in starts.items()
+                    for n, stop in enumerate("abc")
+                ),
+            }
+        )
+
+    def drive(self, s3, bus, trip, start_time, at_ts):
+        """Two positions either side of stop b, a minute apart."""
+        for minute, north in enumerate((400, 600)):
+            t = at_ts + timedelta(minutes=minute)
+            lat, lon = at(north)
+            ping = {"vehicle_id": bus, "trip_id": trip, "route_id": "95", "start_date": "20261203"}
+            ping |= {"start_time": start_time, "lat": lat, "lon": lon, "ts": int(t.timestamp())}
+            put(s3, "vehicle_positions", t, vehicle_feed([ping]))
+
+    def build(self, s3, tmp_path):
+        paths = daily.build_day(s3, BUCKET, DAY, tmp_path)
+        return {name: pq.read_table(path).to_pylist() for name, path in paths.items()}
+
+    def test_positions_arrivals_and_trips_seen_get_todays_id(self, s3, tmp_path, capsys):
+        put_static(s3, self.OLD, self.schedule(old=12))
+        put_static(s3, self.NEW, self.schedule(new=12))
+        self.drive(s3, "v1", "old", "12:00:00", self.NOON)
+        got = self.build(s3, tmp_path)
+        assert {p["trip_id"] for p in got["positions"]} == {"new"}
+        assert [(t["trip_id"], t["pings"]) for t in got["trips_seen"]] == [("new", 2)]
+        assert [(a["trip_id"], a["stop_id"]) for a in got["arrivals"]] == [("new", "b")]
+        assert "1 trip" in capsys.readouterr().out
+
+    def test_a_reused_id_is_split_between_the_two_trips_it_named(self, s3, tmp_path):
+        put_static(s3, self.OLD, self.schedule(x=12))
+        put_static(s3, self.NEW, self.schedule(new=12, x=14))
+        self.drive(s3, "v1", "x", "12:00:00", self.NOON)
+        self.drive(s3, "v2", "x", "14:00:00", self.NOON + timedelta(hours=2))
+        got = self.build(s3, tmp_path)
+        assert {(p["vehicle_id"], p["trip_id"]) for p in got["positions"]} == {("v1", "new"), ("v2", "x")}
+        assert {t["trip_id"]: t["pings"] for t in got["trips_seen"]} == {"new": 2, "x": 2}
+        arrived = {a["trip_id"]: a["arrived_at"] for a in got["arrivals"]}
+        assert arrived["x"] - arrived["new"] == timedelta(hours=2)
+
+    def test_a_cancellation_under_the_old_id_is_for_todays_trip(self, s3, tmp_path):
+        put_static(s3, self.OLD, self.schedule(x=12))
+        put_static(s3, self.NEW, self.schedule(new=12, x=14))
+        trip = {"route_id": "95", "start_date": "20261203"}
+        for minute, (start, status) in enumerate(
+            [("12:00:00", "CANCELED"), ("12:00:00", "SCHEDULED"), ("14:00:00", "SCHEDULED")]
+        ):
+            t = self.NOON + timedelta(minutes=minute)
+            update = trip | {"trip_id": "x", "start_time": start, "relationship": status}
+            put(s3, "trip_updates", t, trip_update_feed([update], header_ts=int(t.timestamp())))
+        t = self.NOON + timedelta(minutes=5)
+        update = trip | {"trip_id": "new", "start_time": "12:00:00", "relationship": "SCHEDULED"}
+        put(s3, "trip_updates", t, trip_update_feed([update], header_ts=int(t.timestamp())))
+        got = {s["trip_id"]: s for s in self.build(s3, tmp_path)["trip_statuses"]}
+        assert {k: s["ever_canceled"] for k, s in got.items()} == {"new": True, "x": False}
+        assert (got["new"]["last_relationship"], got["new"]["last_seen"]) == ("SCHEDULED", t)
+
+    def test_a_cancellation_under_the_old_id_counts_after_todays_id_was_seen(self, s3, tmp_path):
+        put_static(s3, self.OLD, self.schedule(old=12))
+        put_static(s3, self.NEW, self.schedule(new=12))
+        for minute, (trip, status) in enumerate([("new", "SCHEDULED"), ("old", "CANCELED")]):
+            t = self.NOON + timedelta(minutes=minute)
+            update = {"trip_id": trip, "route_id": "95", "start_date": "20261203", "start_time": "12:00:00"}
+            feed = trip_update_feed([update | {"relationship": status}], header_ts=int(t.timestamp()))
+            put(s3, "trip_updates", t, feed)
+        (got,) = self.build(s3, tmp_path)["trip_statuses"]
+        assert (got["trip_id"], got["ever_canceled"], got["last_relationship"]) == ("new", True, "CANCELED")
+
+    def test_old_ids_are_read_from_the_newest_older_schedule_that_covers_the_day(self, s3, tmp_path):
+        put_static(s3, "20261130-aaaaaaaa", self.schedule(old=9))
+        put_static(s3, self.OLD, self.schedule(old=12))
+        ended = "calendar.txt", "service_id,start_date,end_date\nwk,20261101,20261202\n"
+        put_static(s3, "20261202-cccccccc", geo_zip(dict([ended])))
+        put_static(s3, self.NEW, self.schedule(new=12, early=9))
+        put_static(s3, "20261204-dddddddd", self.schedule(old=9))  # published after the day
+        self.drive(s3, "v1", "old", "12:00:00", self.NOON)
+        assert [t["trip_id"] for t in self.build(s3, tmp_path)["trips_seen"]] == ["new"]
+
+    @pytest.mark.parametrize(
+        "bad",
+        [
+            b"not a zip",
+            {"stop_times.txt": "trip_id,stop_id,stop_sequence\nold,a\n"},
+            {"stop_times.txt": "trip_id,stop_id,stop_sequence\nold,a," + "9" * 200_000 + "\n"},
+            {"calendar.txt": "service_id,start_date,end_date\nwk\n"},
+            {"trips.txt": "route_id\n95\n"},
+        ],
+        ids=["not a zip", "short stop_times row", "huge field", "short calendar row", "no trip ids"],
+    )
+    def test_an_unreadable_old_schedule_leaves_the_ids_alone(self, s3, tmp_path, bad):
+        if isinstance(bad, dict):
+            calendar = (
+                "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date"
+            )
+            calendar += "\nwk,1,1,1,1,1,1,1,20261201,20261231\n"
+            bad = geo_zip(
+                {"calendar.txt": calendar, "trips.txt": "route_id,service_id,trip_id\n95,wk,old\n"} | bad
+            )
+        put_static(s3, self.OLD, bad)
+        put_static(s3, self.NEW, self.schedule(new=12))
+        self.drive(s3, "v1", "old", "12:00:00", self.NOON)
+        assert [t["trip_id"] for t in self.build(s3, tmp_path)["trips_seen"]] == ["old"]

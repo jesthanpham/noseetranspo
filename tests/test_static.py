@@ -3,7 +3,7 @@ import zipfile
 from datetime import date
 
 from tests.test_arrivals import at
-from transit.static import covers, load_trip_geometries
+from transit.static import covers, load_trip_geometries, reissued_trips, scheduled_trips
 
 
 def zip_of(files: dict[str, str]) -> bytes:
@@ -64,3 +64,118 @@ def test_covers_matches_dbts_calendar_rule():
     assert covers(zip_of(calendar), date(2026, 12, 3))
     assert covers(zip_of(dates), date(2026, 12, 10))  # GTFS allows either file alone
     assert not covers(zip_of({}), date(2026, 12, 3))
+
+
+THURSDAY = date(2026, 12, 24)
+
+
+def timetable(trips, *, service="wk", days="20261201,20261231", extra=""):
+    """trips: {id: (route, block, [time per stop])}, all on one service. Stops are a, b, c, ..."""
+    stop_times = "".join(
+        f"{trip},{'abcdef'[n]},{n + 1},{t},{t}\n"
+        for trip, (_, _, times) in trips.items()
+        for n, t in enumerate(times)
+    )
+    return zip_of(
+        {
+            "calendar.txt": "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,"
+            f"start_date,end_date\n{service},1,1,1,1,1,0,0,{days}\n",
+            "calendar_dates.txt": "service_id,date,exception_type\n" + extra,
+            "routes.txt": "route_id,route_short_name\n63,63\n63-1,63\n12,12\n",
+            "trips.txt": "route_id,service_id,trip_id,block_id\n"
+            + "".join(f"{route},{service},{trip},{block}\n" for trip, (route, block, _) in trips.items()),
+            "stop_times.txt": "trip_id,stop_id,stop_sequence,arrival_time,departure_time\n" + stop_times,
+        }
+    )
+
+
+def test_scheduled_trips_follow_the_calendar():
+    trips = {"t1": ("63", "A", ["08:00:00", "08:10:00"])}
+    assert set(scheduled_trips(timetable(trips), THURSDAY)) == {"t1"}
+    assert set(scheduled_trips(timetable(trips), date(2026, 12, 26))) == set()  # a Saturday
+    assert set(scheduled_trips(timetable(trips, days="20261201,20261223"), THURSDAY)) == set()
+    assert set(scheduled_trips(timetable(trips, extra="wk,20261224,2\n"), THURSDAY)) == set()
+    added = timetable(trips, days="20261201,20261223", extra="wk,20261224,1\n")
+    assert set(scheduled_trips(added, THURSDAY)) == {"t1"}
+
+
+MORNING, EVENING = ["08:00:00", "08:10:00", "08:20:00"], ["18:00:00", "18:10:00", "18:20:00"]
+
+
+def reissued(labels, old, new):
+    return reissued_trips(
+        labels, scheduled_trips(timetable(old), THURSDAY), scheduled_trips(timetable(new), THURSDAY)
+    )
+
+
+def test_an_old_id_becomes_the_same_trips_new_id():
+    label = ("old", "63", "08:00:00")
+    old, new = {"old": ("63", "A", MORNING)}, {"new": ("63", "A", MORNING)}
+    assert reissued([label], old, new) == {label: "new"}
+    # The feed and the schedule may use different route_ids of one route.
+    assert reissued([label], {"old": ("63-1", "A", MORNING)}, new) == {label: "new"}
+
+
+def test_an_id_now_used_for_another_trip_is_told_apart_by_route_and_start_time():
+    old = {"x": ("63", "A", MORNING)}
+    new = {"new": ("63", "A", MORNING), "x": ("63", "B", EVENING)}
+    before, today = ("x", "63", "08:00:00"), ("x", "63", "18:00:00")
+    assert reissued([before, today], old, new) == {before: "new"}
+
+
+def test_an_old_trip_that_was_dropped_does_not_vouch_for_the_trip_that_got_its_id():
+    old, new = {"x": ("63", "A", MORNING)}, {"x": ("12", "B", EVENING)}
+    label = ("x", "63", "08:00:00")
+    assert reissued([label], old, new) == {label: "x (previous schedule)"}
+
+
+def test_only_an_exact_copy_of_the_trip_counts():
+    label = ("old", "63", "08:00:00")
+    old = {"old": ("63", "A", MORNING)}
+    for why, trip in {
+        "other route": ("12", "A", MORNING),
+        "other block": ("63", "B", MORNING),
+        "one stop a minute later": ("63", "A", ["08:00:00", "08:11:00", "08:20:00"]),
+        "one stop fewer": ("63", "A", MORNING[:2]),
+    }.items():
+        assert reissued([label], old, {"new": trip}) == {}, why
+    # Two identical trips today: no telling which one it was.
+    assert reissued([label], old, {"new": old["old"], "twin": old["old"]}) == {}
+
+
+def test_a_label_that_does_not_fit_the_old_trip_is_left_alone():
+    old, new = {"old": ("63", "A", MORNING)}, {"new": ("63", "A", MORNING)}
+    for label in [
+        ("old", "12", "08:00:00"),
+        ("old", "63", "09:00:00"),
+        ("old", "63", None),
+        ("-5", "63", "08:00:00"),
+    ]:
+        assert reissued([label], old, new) == {}, label
+
+
+def test_a_trip_that_kept_its_id_but_moved_is_left_alone():
+    old, new = {"x": ("63", "A", MORNING)}, {"x": ("63", "A", ["08:05:00", "08:15:00", "08:25:00"])}
+    assert reissued([("x", "63", "08:00:00")], old, new) == {}
+
+
+def test_times_and_stop_order_are_read_the_way_gtfs_allows():
+    # No leading zero, no departure at the first stop, rows out of order, a route without a short name.
+    schedule = zip_of(
+        {
+            "calendar_dates.txt": "service_id,date,exception_type\nwk,20261224,1\n",
+            "routes.txt": "route_id,route_long_name\n63,Tunney's\n",
+            "trips.txt": "route_id,service_id,trip_id\n63,wk,t1\n",
+            "stop_times.txt": "trip_id,stop_id,stop_sequence,arrival_time,departure_time\n"
+            "t1,b,10,8:10:00,8:10:00\nt1,a,9,8:05:00,\n",
+        }
+    )
+    trip = scheduled_trips(schedule, THURSDAY)["t1"]
+    assert (trip.route, trip.block, trip.start_time) == ("63", "", "08:05:00")
+    assert [stop for stop, _, _ in trip.stops] == ["a", "b"]
+
+
+def test_an_id_that_kept_its_trip_is_left_alone():
+    # Same id, route and start, even if a later stop moved.
+    old, new = {"x": ("63", "A", MORNING)}, {"x": ("63", "A", [*MORNING[:2], "08:25:00"])}
+    assert reissued([("x", "63", "08:00:00")], old, new) == {}
