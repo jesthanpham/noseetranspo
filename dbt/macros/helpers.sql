@@ -26,3 +26,11 @@
 {% macro local_midnight(date_col) %}
   timestamp(datetime({{ date_col }}, time(0, 0, 0)), 'America/Toronto')
 {% endmacro %}
+
+{# For tests that say a recent day looks wrong. A warning in dbt build, so the site still updates. The
+   last step of daily.yml runs them again with alert=true, where they fail the run and GitHub emails.
+   Each looks at the last lookback_days days, so a day that was loaded late is still checked and an old
+   problem stops emailing by itself. #}
+{% macro data_alert() %}
+  {{ config(severity=('error' if var('alert', false) else 'warn'), tags=['alert']) }}
+{% endmacro %}
