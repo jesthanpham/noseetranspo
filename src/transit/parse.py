@@ -19,6 +19,7 @@ class VehiclePing:
     lat: float
     lon: float
     ts: int
+    start_time: str | None = None  # the trip's scheduled start, "HH:MM:SS"
 
 
 @dataclass(frozen=True)
@@ -28,6 +29,7 @@ class TripStatus:
     start_date: str | None
     schedule_relationship: str
     ts: int
+    start_time: str | None = None
 
 
 def _feed(blob: bytes) -> rt.FeedMessage:
@@ -76,6 +78,7 @@ def parse_vehicle_positions(blob: bytes) -> list[VehiclePing]:
                 lat=v.position.latitude,
                 lon=v.position.longitude,
                 ts=ts,
+                start_time=v.trip.start_time or None,
             )
         )
     return pings
@@ -93,6 +96,7 @@ def parse_trip_updates(blob: bytes) -> list[TripStatus]:
                 e.trip_update.trip.schedule_relationship
             ),
             ts=e.trip_update.timestamp or header_ts,
+            start_time=e.trip_update.trip.start_time or None,
         )
         for e in feed.entity
         if e.HasField("trip_update") and e.trip_update.trip.trip_id

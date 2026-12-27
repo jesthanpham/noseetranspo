@@ -20,6 +20,8 @@ def vehicle_feed(pings: list[dict], header_ts: int = 1_764_806_400) -> bytes:
             v.trip.route_id = p.get("route_id", "")
             if p.get("start_date"):
                 v.trip.start_date = p["start_date"]
+            if p.get("start_time"):
+                v.trip.start_time = p["start_time"]
         if p.get("stop_id"):
             v.stop_id = p["stop_id"]
         if p.get("seq") is not None:
@@ -45,6 +47,8 @@ def trip_update_feed(trips: list[dict], header_ts: int = 1_764_806_400) -> bytes
         tu.trip.route_id = t.get("route_id", "")
         if t.get("start_date"):
             tu.trip.start_date = t["start_date"]
+        if t.get("start_time"):
+            tu.trip.start_time = t["start_time"]
         tu.trip.schedule_relationship = rt.TripDescriptor.ScheduleRelationship.Value(
             t.get("relationship", "SCHEDULED")
         )

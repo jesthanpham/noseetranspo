@@ -64,6 +64,8 @@
     <p>Sometimes OC Transpo's feed lists a bus under the wrong trip, usually the one it just finished. So before we count a trip as either kind,
       we check whether a bus drove it anyway. Each bus is planned to do a chain of trips, so we look at the buses from that trip's chain.
       Since the feed had that bus under another trip, we ask for more proof: one bus has to pass at least 80% of the stops, in the right direction, around the right time.</p>
+    <p>OC Transpo also gives trips new ID numbers when it publishes a new schedule, and some buses keep sending the old ones for a while.
+      We match those to the new schedule by route, start time and stops, so those trips count as "showed up" and their lateness is measured too.</p>
     <p>The total covers the last 7 full days, or as many as we have. Partial days are left out (see below), and so are trips we may have missed because of a gap in our data.</p>
 
     <h2>Missing data</h2>
