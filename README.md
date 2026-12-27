@@ -89,6 +89,16 @@ The `Site freshness check` workflow is scheduled daily for 14:43 UTC (09:43 or 1
 
 It runs on the same GitHub scheduler as the pipeline, so it can't notice that scheduler being down altogether: then neither runs and no email is sent. It does catch a pipeline that fails silently, a dropped pipeline run, and a site that stops publishing.
 
+## Do the numbers look right?
+
+After the site is updated, the last step of the daily pipeline checks the last 3 days and fails the run if one looks wrong, so GitHub emails. It doesn't hold the site back, because a day can look wrong and be real (a snowstorm, say). The checks are in `dbt/tests`:
+
+- `assert_no_jump_in_missing_buses`: the share of trips with no trace is more than 3 times the usual, and at least 1 point above it.
+- `assert_buses_match_their_trips_route`: 5 or more buses are credited with a trip on a route other than the one the feed says they're on.
+- `assert_lateness_sane`: an arrival is more than 3 hours off its schedule.
+
+All three flag 2026-12-24, when a schedule change made buses that ran look missing, and none flags another day from Dec 17 to 26. They catch sudden problems. A small error spread over many days can still get through. The same day can email up to 3 mornings in a row.
+
 ## Cost
 
 It is designed to cost cents a month. Lambda stays inside its always-free allowance: one collector invocation a minute polls every feed, about 43,200 invocations a month plus one snapshot a day, against 1 million free requests. Even if every run lasted the full 30-second timeout at 256 MB, that is about 324,000 GB-seconds against 400,000 free. S3 is expected to hold a few GB, and BigQuery stays inside its free 10 GB of storage and 1 TB of queries per month. Budgets on both clouds email at the first sign of spend, and dbt's `pipeline_cost` model tracks BigQuery bytes billed per day.
