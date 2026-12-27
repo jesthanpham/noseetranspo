@@ -6,6 +6,7 @@ plus any of the few days before it that an earlier run missed)
 """
 
 import argparse
+import csv
 import gzip
 import os
 import sys
@@ -28,7 +29,7 @@ from transit.arrivals import infer_arrivals
 from transit.config import TZ
 from transit.geometry import TripGeometry
 from transit.parse import header_timestamp, parse_trip_updates, parse_vehicle_positions
-from transit.static import Label, ScheduledTrip, covers, load_trip_geometries, reissued_trips, scheduled_trips
+from transit.static import Label, covers, load_trip_geometries, reissued_trips, scheduled_trips
 
 VP_FEED, TU_FEED = "vehicle_positions", "trip_updates"
 WINDOW_END_HOUR_NEXT_DAY = 6  # trips that started on the service date can run past midnight
@@ -211,17 +212,19 @@ def _read_schedule(
             return False
 
     versions = _static_versions(s3, bucket) if labels else []
-    ids = {trip_id for trip_id, _, _ in labels}
 
-    def trips_before(version: str) -> dict[str, ScheduledTrip]:
-        """The day's trips in the newest schedule older than `version` that covers the day."""
-        for older in sorted((v for v in versions if v < version and v not in unreadable), reverse=True):
-            if covers_day(older):
-                try:
-                    return scheduled_trips(download(older), service_date, ids)
-                except _UNREADABLE_ZIP:
-                    print(f"static schedule {older} is unreadable: old trip ids are left as they are")
-                    return {}
+    def renamed_since_the_schedule_before(version: str) -> dict[Label, str]:
+        """Compares with the newest older schedule that covers the day. The day still loads without
+        this, so a damaged file only means the ids are left as they are."""
+        ids = {trip_id for trip_id, _, _ in labels}
+        try:
+            for older in sorted((v for v in versions if v < version and v not in unreadable), reverse=True):
+                if covers_day(older):
+                    previous = scheduled_trips(download(older), service_date, ids)
+                    today = scheduled_trips(download(version), service_date) if previous else {}
+                    return reissued_trips(labels, previous, today)
+        except (*_UNREADABLE_ZIP, TypeError, csv.Error) as e:  # the last two: a row or field cut short
+            print(f"could not compare {version} with the schedule before it: {type(e).__name__}")
         return {}
 
     # An unreadable version was never loaded into BigQuery (daily skips it), so dbt measures the day
@@ -233,12 +236,10 @@ def _read_schedule(
             print("no trips seen or no readable static schedule available: no arrivals can be inferred")
             return {}, {}
         data = download(version)
-        previous = trips_before(version)
+        renamed = renamed_since_the_schedule_before(version)
         try:
-            renamed = reissued_trips(
-                labels, previous, scheduled_trips(data, service_date) if previous else {}
-            )
-            return renamed, load_trip_geometries(data, ids | set(renamed.values()))
+            trip_ids = {renamed.get(label, label[0]) for label in labels}
+            return renamed, load_trip_geometries(data, trip_ids)
         except _UNREADABLE_ZIP:
             print(f"static schedule {version} is unreadable: using an older one")
             unreadable.add(version)

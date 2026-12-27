@@ -93,7 +93,7 @@ def scheduled_trips(
             return {}
         names = {}
         if "routes.txt" in z.namelist():
-            names = {r["route_id"]: r["route_short_name"] for r in _rows(z, "routes.txt")}
+            names = {r["route_id"]: r.get("route_short_name") for r in _rows(z, "routes.txt")}
         stops: dict[str, list[tuple[int, str, str, str]]] = defaultdict(list)
         for r in _rows(z, "stop_times.txt"):
             if r["trip_id"] in trips:
@@ -125,7 +125,7 @@ def reissued_trips(
     bus was driving: the feed's route and start time must fit the old trip, and not today's trip of
     that id. Then today's trip is the one with the same route, block, stops and times. A trip that was
     dropped from the new schedule gets a name of its own if its id was reused, so that it isn't taken
-    for the trip that has the id now."""
+    for the trip that has the id now. An id still on the same route and block is the same trip, moved."""
 
     def fits(trip: ScheduledTrip | None, route: str, start: str) -> bool:
         return trip is not None and (trip.route, trip.start_time) == (route, start)
@@ -141,7 +141,10 @@ def reissued_trips(
         matches = same.get(previous[trip_id], [])
         if len(matches) == 1:
             renamed[label] = matches[0]
-        elif trip_id in today:
+        elif trip_id in today and (today[trip_id].route, today[trip_id].block) != (
+            route,
+            previous[trip_id].block,
+        ):
             renamed[label] = f"{trip_id} (previous schedule)"
     return renamed
 
