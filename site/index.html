@@ -350,8 +350,8 @@ th, td { white-space: nowrap; }
 @media (min-width: 901px) and (max-width: 1200px) { .hall { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 2fr); } .hall > li:not(.pd) { padding-left: 1.5rem; } }
 
 /* ---------- rate your route: the one place the visitor acts, so it is inverted ---------- */
-.rate { --rq: #b0b0b0; --rline: #3d3d3d; background: var(--ink); color: var(--ground); padding: var(--gap) var(--edge); }
-@media (prefers-color-scheme: dark) { .rate { --rq: #595959; --rline: #bdbdbd; } }
+.rate { color-scheme: dark; --rq: #b0b0b0; --rline: #3d3d3d; background: var(--ink); color: var(--ground); padding: var(--gap) var(--edge); }
+@media (prefers-color-scheme: dark) { .rate { color-scheme: light; --rq: #595959; --rline: #bdbdbd; } }
 .rate :focus-visible { outline-color: var(--ground); }
 .rate h3 { font-size: clamp(2.25rem, 5vw, 4rem); margin-bottom: .6rem; }
 .rate h4 { font-size: 1.5rem; font-stretch: 78%; font-weight: 700; line-height: 1.1; margin: 0 0 .6rem; }
@@ -572,7 +572,7 @@ th, td { white-space: nowrap; }
 .g-def { margin-top: 2rem; max-width: 62ch; color: #9c9c9c; font-style: italic; font-size: .9375rem; }
 .g-def a { color: inherit; white-space: nowrap; }
 .pipe-sec { background: var(--cell); }
-.pv-sec + .pipe-sec { background: var(--dark); }   /* right under The people's vote on the home page: a different grey, so the two read as separate */
+.pv-sec + .pipe-sec { background: var(--ground); }   /* right under The people's vote on the home page: a different grey, so the two read as separate */
 .pipe-sec h3 { font-size: clamp(1.6rem, 3vw, 2.25rem); margin-bottom: .4rem; }
 .pipe { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2rem 1.75rem; margin-top: 2rem; }
 .pipe .fact { display: block; font-weight: 800; font-stretch: 66%; font-size: 1.5rem; line-height: 1.1; margin: 0 0 .4rem; font-variant-numeric: tabular-nums; }
