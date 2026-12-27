@@ -64,6 +64,7 @@ jobs:
           DAY: ${{ inputs.date }}
 
       - name: Export site data
+        id: export
         run: uv run python -m transit.export --out site
 
       - name: Publish to Cloudflare
@@ -77,4 +78,15 @@ jobs:
         if: steps.load.outputs.code == '3'
         run: |
           echo "::error::A missed day could not be loaded, or a static schedule version was skipped. See the load step's log."
+          exit 1
+
+      # The site is already updated. These only fail the run, so that GitHub emails: a bad day is worth
+      # seeing even when it's real. The build step ran the same tests as warnings.
+      - name: Fail if a recent day looks wrong
+        if: ${{ !cancelled() && steps.export.outcome == 'success' }}
+        working-directory: dbt
+        run: |
+          uvx --from 'dbt-core>=1.10' --with 'dbt-bigquery>=1.10' \
+            dbt test --profiles-dir . --select tag:alert --vars '{alert: true}' && exit 0
+          echo "::error::The site was updated, but a day from the last 3 looks wrong. The log above names the check, and dbt/tests has a file for each one that says what it means."
           exit 1
