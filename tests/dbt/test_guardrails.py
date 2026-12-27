@@ -184,3 +184,87 @@ class TestCompleteDaysHaveLateness:
         run_trips(wh, DAY, *unknown(10))
         wh.today = DAY
         assert wh.failures(self.NAME) == []
+
+
+class TestMissingBusesJump:
+    """dbt/tests/assert_no_jump_in_missing_buses.sql"""
+
+    NAME = "assert_no_jump_in_missing_buses"
+
+    def days(self, *no_trace, today_after=1, trips=100) -> Warehouse:
+        """`trips` a day, the last day being DAY; no_trace: how many no bus ran on each."""
+        wh = warehouse(trips=trips)
+        for back, ghosts in enumerate(reversed(no_trace)):
+            day = DAY - timedelta(days=back)
+            wh.collect(day)
+            run_trips(wh, day, *known(trips - ghosts))
+        wh.today = DAY + timedelta(days=today_after)
+        return wh
+
+    def test_a_jump_is_flagged_with_what_is_usual(self):
+        (row,) = self.days(1, 1, 2, 5).failures(self.NAME)
+        assert (row["service_date"], row["ghost_trips"]) == (DAY, 5)
+        assert (row["ghost_pct"], row["usual_pct"]) == (pytest.approx(0.05), pytest.approx(0.01))
+
+    @pytest.mark.parametrize(
+        "why, no_trace",
+        [
+            ("three times the usual, not more", (2, 2, 2, 6)),
+            ("too few days to know what is usual", (1, 1, 9)),
+        ],
+    )
+    def test_not_a_jump(self, why, no_trace):
+        assert self.days(*no_trace).failures(self.NAME) == [], why
+
+    def test_a_jump_under_one_point_is_not_flagged(self):
+        assert self.days(0, 0, 0, 1, trips=200).failures(self.NAME) == []
+
+    def test_one_bad_day_does_not_change_what_is_usual(self):
+        rows = self.days(1, 1, 1, 9, 9).failures(self.NAME)
+        assert sorted(r["service_date"] for r in rows) == [DAY - timedelta(days=1), DAY]
+
+    @pytest.mark.parametrize("today_after, flagged", [(3, True), (4, False)])
+    def test_an_old_jump_stops_being_flagged(self, today_after, flagged):
+        assert bool(self.days(1, 1, 1, 9, today_after=today_after).failures(self.NAME)) is flagged
+
+
+class TestBusesOnTheWrongRoute:
+    """dbt/tests/assert_buses_match_their_trips_route.sql"""
+
+    NAME = "assert_buses_match_their_trips_route"
+
+    def failures(self, buses, *, trip="t1", route="99", today_after=1):
+        wh = warehouse()
+        wh.collect(DAY)
+        for n in range(buses):
+            wh.drive(DAY, f"bus{n}", trip, "08:00", 20, (1, 3))
+        for p in wh.raw["positions"]:
+            p["route_id"] = route
+        wh.today = DAY + timedelta(days=today_after)
+        return wh.failures(self.NAME)
+
+    def test_buses_whose_route_is_not_their_trips_are_flagged(self):
+        assert self.failures(5) == [{"service_date": DAY, "wrong_route": 5}]
+
+    def test_a_few_are_normal(self):
+        assert self.failures(4) == []
+
+    @pytest.mark.parametrize("route", ["10", "10-1", None])  # number, route_id, or not sent
+    def test_the_right_route_is_fine(self, route):
+        assert self.failures(5, route=route) == []
+
+    def test_ids_that_are_not_in_the_schedule_are_not_judged(self):
+        assert self.failures(5, trip="-123") == []
+
+    def test_an_old_day_stops_being_flagged(self):
+        assert self.failures(5, today_after=3)
+        assert self.failures(5, today_after=4) == []
+
+
+@pytest.mark.parametrize("today_after, flagged", [(3, True), (4, False)])
+def test_impossible_lateness_is_flagged_while_it_is_recent(today_after, flagged):
+    wh = warehouse()
+    wh.collect(DAY)
+    wh.see(DAY, "t1", {2: ottawa(DAY, "02:00")})
+    wh.today = DAY + timedelta(days=today_after)
+    assert bool(wh.failures("assert_lateness_sane")) is flagged
