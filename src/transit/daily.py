@@ -6,6 +6,7 @@ plus any of the few days before it that an earlier run missed)
 """
 
 import argparse
+import csv
 import gzip
 import os
 import sys
@@ -14,7 +15,7 @@ import traceback
 import zipfile
 import zlib
 from collections.abc import Callable, Iterator
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import UTC, date, datetime, time, timedelta
 from functools import lru_cache
 from pathlib import Path
@@ -26,8 +27,9 @@ from google.protobuf.message import DecodeError
 
 from transit.arrivals import infer_arrivals
 from transit.config import TZ
+from transit.geometry import TripGeometry
 from transit.parse import header_timestamp, parse_trip_updates, parse_vehicle_positions
-from transit.static import covers, load_trip_geometries
+from transit.static import Label, covers, load_trip_geometries, reissued_trips, scheduled_trips
 
 VP_FEED, TU_FEED = "vehicle_positions", "trip_updates"
 WINDOW_END_HOUR_NEXT_DAY = 6  # trips that started on the service date can run past midnight
@@ -183,8 +185,18 @@ def static_version_for(
 _UNREADABLE_ZIP = (zipfile.BadZipFile, KeyError, ValueError, EOFError, zlib.error)
 
 
-def _geometries(s3, bucket: str, service_date: date, trip_ids: set[str]):
-    @lru_cache(maxsize=1)  # the version that covers the day is the last one downloaded
+def _label(record) -> Label:
+    return record.trip_id, record.route_id, record.start_time
+
+
+def _read_schedule(
+    s3, bucket: str, service_date: date, labels: set[Label]
+) -> tuple[dict[Label, str], dict[str, TripGeometry]]:
+    """What the day's static schedule says about the trips seen in the feeds: today's trip_id for each
+    label that uses an id from the schedule before it (see reissued_trips), and the geometry of each
+    trip, by today's id."""
+
+    @lru_cache(maxsize=2)  # the day's version and the one before it
     def download(version: str) -> bytes:
         return s3.get_object(Bucket=bucket, Key=f"static/version={version}/gtfs.zip")["Body"].read()
 
@@ -199,7 +211,22 @@ def _geometries(s3, bucket: str, service_date: date, trip_ids: set[str]):
             unreadable.add(version)
             return False
 
-    versions = _static_versions(s3, bucket) if trip_ids else []
+    versions = _static_versions(s3, bucket) if labels else []
+
+    def renamed_since_the_schedule_before(version: str) -> dict[Label, str]:
+        """Compares with the newest older schedule that covers the day. The day still loads without
+        this, so a damaged file only means the ids are left as they are."""
+        ids = {trip_id for trip_id, _, _ in labels}
+        try:
+            for older in sorted((v for v in versions if v < version and v not in unreadable), reverse=True):
+                if covers_day(older):
+                    previous = scheduled_trips(download(older), service_date, ids)
+                    today = scheduled_trips(download(version), service_date) if previous else {}
+                    return reissued_trips(labels, previous, today)
+        except (*_UNREADABLE_ZIP, TypeError, csv.Error) as e:  # the last two: a row or field cut short
+            print(f"could not compare {version} with the schedule before it: {type(e).__name__}")
+        return {}
+
     # An unreadable version was never loaded into BigQuery (daily skips it), so dbt measures the day
     # against an older schedule. Do the same here, so arrivals and dbt agree. If that older schedule
     # doesn't match the day's trips, dbt's trip match rates withhold the ghost and cancellation shares.
@@ -207,10 +234,12 @@ def _geometries(s3, bucket: str, service_date: date, trip_ids: set[str]):
         version = static_version_for([v for v in versions if v not in unreadable], service_date, covers_day)
         if version is None:
             print("no trips seen or no readable static schedule available: no arrivals can be inferred")
-            return {}
+            return {}, {}
         data = download(version)
+        renamed = renamed_since_the_schedule_before(version)
         try:
-            return load_trip_geometries(data, trip_ids)
+            trip_ids = {renamed.get(label, label[0]) for label in labels}
+            return renamed, load_trip_geometries(data, trip_ids)
         except _UNREADABLE_ZIP:
             print(f"static schedule {version} is unreadable: using an older one")
             unreadable.add(version)
@@ -226,11 +255,40 @@ def build_day(s3, bucket: str, service_date: date, out_dir: Path) -> dict[str, P
         feed_ts[key] = ts
         pings += records
     pings = [p for p in pings if _date_of(p.start_date, p.ts) == service_date]
+
+    # The latest status of each trip, as the feed names it. Trips get today's ids further down.
+    updates: dict[Label, dict] = {}
+    for key, ts, records in _read(s3, bucket, tu_keys, parse_trip_updates):
+        feed_ts[key] = ts
+        for s in records:
+            if _date_of(s.start_date, s.ts) != service_date:
+                continue
+            row = updates.setdefault(
+                _label(s),
+                {
+                    "service_date": service_date,
+                    "trip_id": s.trip_id,
+                    "route_id": s.route_id,
+                    "ever_canceled": False,
+                    "last_relationship": s.schedule_relationship,
+                    "last_seen": _utc(s.ts),
+                },
+            )
+            row["ever_canceled"] |= s.schedule_relationship == "CANCELED"
+            if _utc(s.ts) >= row["last_seen"]:
+                row["last_relationship"], row["last_seen"] = s.schedule_relationship, _utc(s.ts)
+
+    labels = {_label(p) for p in pings} | set(updates)
+    renamed, geometries = _read_schedule(s3, bucket, service_date, labels)
+    if renamed:
+        n = len(set(renamed.values()))
+        print(f"{n} {'trip' if n == 1 else 'trips'} on {service_date} used an id from the previous schedule")
+        pings = [replace(p, trip_id=renamed.get(_label(p), p.trip_id)) for p in pings]
     positions = [
         {**asdict(p), "service_date": service_date, "stop_sequence": p.stop_sequence, "ts": _utc(p.ts)}
         for p in {(p.vehicle_id, p.ts, p.trip_id): p for p in pings}.values()
     ]
-    geometries = _geometries(s3, bucket, service_date, {p.trip_id for p in pings})
+
     seen: dict[str, dict] = {}
     for p in sorted({(p.vehicle_id, p.ts, p.trip_id): p for p in pings}.values(), key=lambda p: p.ts):
         row = seen.setdefault(
@@ -251,25 +309,12 @@ def build_day(s3, bucket: str, service_date: date, out_dir: Path) -> dict[str, P
     arrivals = sorted(earliest.values(), key=lambda a: (a["trip_id"], a["stop_sequence"]))
 
     latest: dict[str, dict] = {}
-    for key, ts, records in _read(s3, bucket, tu_keys, parse_trip_updates):
-        feed_ts[key] = ts
-        for s in records:
-            if _date_of(s.start_date, s.ts) != service_date:
-                continue
-            row = latest.setdefault(
-                s.trip_id,
-                {
-                    "service_date": service_date,
-                    "trip_id": s.trip_id,
-                    "route_id": s.route_id,
-                    "ever_canceled": False,
-                    "last_relationship": s.schedule_relationship,
-                    "last_seen": _utc(s.ts),
-                },
-            )
-            row["ever_canceled"] |= s.schedule_relationship == "CANCELED"
-            if _utc(s.ts) >= row["last_seen"]:
-                row["last_relationship"], row["last_seen"] = s.schedule_relationship, _utc(s.ts)
+    for label, row in updates.items():
+        trip_id = renamed.get(label, row["trip_id"])
+        kept = latest.setdefault(trip_id, row | {"trip_id": trip_id})
+        kept["ever_canceled"] |= row["ever_canceled"]
+        if row["last_seen"] >= kept["last_seen"]:
+            kept["last_relationship"], kept["last_seen"] = row["last_relationship"], row["last_seen"]
 
     polls = [
         {

@@ -75,3 +75,12 @@ def test_malformed_start_date_is_treated_as_missing(bad):
     (ping,) = parse_vehicle_positions(vehicle_feed([{**PING, "start_date": bad}]))
     (status,) = parse_trip_updates(trip_update_feed([{"trip_id": "t1", "start_date": bad}]))
     assert (ping.start_date, status.start_date) == (None, None)
+
+
+def test_start_time_is_kept_when_the_feed_has_one():
+    (ping,) = parse_vehicle_positions(vehicle_feed([{**PING, "start_time": "24:05:00"}]))
+    assert ping.start_time == "24:05:00"
+    (trip,) = parse_trip_updates(trip_update_feed([{"trip_id": "t1", "start_time": "08:00:00"}]))
+    assert trip.start_time == "08:00:00"
+    (ping,) = parse_vehicle_positions(vehicle_feed([PING]))
+    assert ping.start_time is None
