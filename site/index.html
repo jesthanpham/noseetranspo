@@ -716,7 +716,7 @@ th, td { white-space: nowrap; }
   var MAX_DOTS = 40;              // per route
   var BUS_M_PER_MIN = 200;        // illustrative speed along the line, metres per simulated minute
   var SPEED = 8;                  // replay minutes per real second (slow enough that rush hour lasts a while)
-  var MIN_HOUR_ARR = 20, MIN_RANK_ARR = 200, DBT_TESTS = 38, DBT_WARN = 3;   // DBT_WARN: the tests in dbt/tests set to severity warn
+  var MIN_HOUR_ARR = 20, MIN_RANK_ARR = 200, DBT_TESTS = 40, DBT_WARN = 5;   // DBT_WARN: the tests in dbt/tests that don't stop the update: two set to severity warn, three that call data_alert()
   var PV_MIN_ROUTES = 3, PV_MIN_VOTES = 15;   // The people's vote shows once this many routes have dislikes and this many votes are in
   var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var BUSY_ARR = 215;              // routes with at least this many arrivals in the data get the stronger line tier
@@ -750,7 +750,7 @@ th, td { white-space: nowrap; }
   function barTone(v) { v = Math.round(v * 10) / 10; return v > 5 ? "hot" : v >= 2 ? "mid" : "lo"; }   // same rule for the bars
   function norm(s) { return String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
   function raw(rt) { return rt.name.indexOf(rt.num + " ") === 0 ? rt.name.slice(rt.num.length + 1) : rt.name; }
-  function tidy(name) { return name.split(" <> ").map(function (p) { return p.split(" ~ ")[0]; }).join(" to "); }   // "Dow's Lake ~ Lac Dow" is the same place twice
+  function tidy(name) { return (name || "").split(" <> ").map(function (p) { return p.split(" ~ ")[0]; }).join(" to "); }   // "Dow's Lake ~ Lac Dow" is the same place twice. The schedule can leave a name blank.
   function plain(rt) { return tidy(raw(rt)); }
 
   // ---- geometry (same as the replay prototype) ----
@@ -1448,7 +1448,7 @@ th, td { white-space: nowrap; }
     var steps = [
       ["Collected", "Every minute, a script on AWS Lambda grabs OC Transpo's live feed of where every bus is."],
       ["Saved", "The raw files go to S3 untouched, so any day can be rebuilt."],
-      ["Timed", "Every morning, GitHub Actions runs Python that turns GPS positions into arrival times at the scheduled stops."],
+      ["Timed", "Every day, GitHub Actions runs Python that turns GPS positions into arrival times at the scheduled stops."],
       ["Averaged", "BigQuery and SQL work out the averages on this page."],
       ["Checked", DBT_TESTS + " automatic checks (dbt tests) run on the numbers. " + (DBT_TESTS - DBT_WARN) + " of them stop the page from updating if they fail. The other " + DBT_WARN + " only warn."]
     ];
