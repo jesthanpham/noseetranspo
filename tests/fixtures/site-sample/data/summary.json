@@ -1,16 +1,32 @@
 {
  "latest": {
   "service_date": "2026-12-05",
-  "arrivals": 900,
-  "avg_min_late": 2.345,
-  "pct_on_time": 0.7712,
-  "ghost_pct": 0.031,
-  "canceled_pct": 0.004,
-  "complete": true
+  "arrivals": 453,
+  "avg_min_late": 4.023,
+  "pct_on_time": 0.61,
+  "scheduled_trips": 100,
+  "schedule_match_rate": 1.0,
+  "trip_match_rate": 0.99,
+  "complete": true,
+  "trip_counts_reliable": true,
+  "ghost_trips": 2,
+  "unknown_trips": 0,
+  "canceled_trips": 1,
+  "ghost_pct": 0.02,
+  "canceled_pct": 0.01
+ },
+ "missing": {
+  "days": 4,
+  "from_date": "2026-12-01",
+  "to_date": "2026-12-05",
+  "scheduled_trips": 400,
+  "canceled_trips": 3,
+  "ghost_trips": 5,
+  "unknown_trips": 0
  },
  "meta": {
   "generated_at": "2026-12-06T00:00:00+00:00",
-  "days_collected": 3,
+  "days_collected": 5,
   "uptime_pct": 0.9987
  }
 }

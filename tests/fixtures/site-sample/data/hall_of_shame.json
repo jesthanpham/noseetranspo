@@ -1,52 +1,6 @@
 [
- {
-  "shame_rank": 1,
-  "route_id": "95",
-  "route_short_name": "95",
-  "avg_min_late": 6.2,
-  "pct_on_time": 0.5,
-  "arrivals": 4000,
-  "from_date": "2026-11-29",
-  "to_date": "2026-12-05"
- },
- {
-  "shame_rank": 2,
-  "route_id": "6",
-  "route_short_name": "6",
-  "avg_min_late": 5.1,
-  "pct_on_time": 0.5,
-  "arrivals": 4000,
-  "from_date": "2026-11-29",
-  "to_date": "2026-12-05"
- },
- {
-  "shame_rank": 3,
-  "route_id": "88",
-  "route_short_name": "88",
-  "avg_min_late": 4.7,
-  "pct_on_time": 0.5,
-  "arrivals": 4000,
-  "from_date": "2026-11-29",
-  "to_date": "2026-12-05"
- },
- {
-  "shame_rank": 4,
-  "route_id": "57",
-  "route_short_name": "57",
-  "avg_min_late": 4.1,
-  "pct_on_time": 0.5,
-  "arrivals": 4000,
-  "from_date": "2026-11-29",
-  "to_date": "2026-12-05"
- },
- {
-  "shame_rank": 5,
-  "route_id": "40",
-  "route_short_name": "40",
-  "avg_min_late": 3.9,
-  "pct_on_time": 0.5,
-  "arrivals": 4000,
-  "from_date": "2026-11-29",
-  "to_date": "2026-12-05"
- }
+ {"shame_rank": 1, "route_short_name": "7", "route_long_name": "Carleton <> St-Laurent", "arrivals": 409, "avg_min_late": 5.753, "pct_on_time": 0.503, "from_date": "2026-12-01", "to_date": "2026-12-05"},
+ {"shame_rank": 2, "route_short_name": "6", "route_long_name": "Greenboro <> Rockcliffe", "arrivals": 466, "avg_min_late": 5.256, "pct_on_time": 0.542, "from_date": "2026-12-01", "to_date": "2026-12-05"},
+ {"shame_rank": 3, "route_short_name": "12", "route_long_name": "Blair <> Tunney's Pasture", "arrivals": 434, "avg_min_late": 4.217, "pct_on_time": 0.586, "from_date": "2026-12-01", "to_date": "2026-12-05"},
+ {"shame_rank": 4, "route_short_name": "111", "route_long_name": "Billings Bridge / Carleton <> Baseline", "arrivals": 448, "avg_min_late": 1.589, "pct_on_time": 0.769, "from_date": "2026-12-01", "to_date": "2026-12-05"}
 ]
