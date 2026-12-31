@@ -12,6 +12,12 @@ models:
               arguments:
                 to: ref('stg_static_versions')
                 field: feed_version
+  - name: int_polls
+    columns:
+      - name: polled_at
+        data_tests: [not_null]
+      - name: trips_due
+        data_tests: [not_null]
   - name: int_day_completeness
     columns:
       - name: service_date

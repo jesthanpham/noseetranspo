@@ -15,7 +15,8 @@ BUCKET = "raw-bucket"
 NOW = datetime(2026, 12, 4, 3, 7, 9, tzinfo=UTC)
 FEED = FeedConfig("vehicle_positions", "https://feeds.example/vp")
 NOW_TS = int(NOW.timestamp())
-VALID = vehicle_feed([], header_ts=NOW_TS)
+BUS = {"vehicle_id": "v1", "trip_id": "t1"}
+VALID = vehicle_feed([BUS], header_ts=NOW_TS)
 
 
 class FakeResponse:
@@ -48,7 +49,7 @@ def aws(monkeypatch):
 
 def live_feed():
     """For handler tests, which poll at the real current time."""
-    return vehicle_feed([], header_ts=int(time.time()))
+    return vehicle_feed([BUS], header_ts=int(time.time()))
 
 
 def objects(s3):
@@ -142,7 +143,7 @@ def test_s3_write_failure_is_a_failed_poll_not_a_crash(aws, monkeypatch):
 
 
 def poll_with_header(aws, header_ts):
-    session = FakeSession({FEED.url: FakeResponse(200, vehicle_feed([], header_ts=header_ts))})
+    session = FakeSession({FEED.url: FakeResponse(200, vehicle_feed([BUS], header_ts=header_ts))})
     return collector.poll_feed(FEED, "k", aws, BUCKET, NOW, session)
 
 
@@ -187,5 +188,34 @@ def test_a_stale_feed_is_not_a_poll_success_metric_and_does_not_reread_the_key(a
     assert len(session.calls) == 2  # one request per feed: no retry
     assert len(objects(aws)) == 2  # both stored
     assert collector._api_key_cache == {"key": "k"}  # the key is fine, so it stays cached
+    metrics = boto3.client("cloudwatch").list_metrics(Namespace="Transit/Collector")["Metrics"]
+    assert {m["MetricName"] for m in metrics} == {"PollFailed"}
+
+
+NO_TRIP = {"vehicle_id": "v1"}
+
+
+@pytest.mark.parametrize("vehicles", [[], [NO_TRIP]], ids=["no vehicles", "no vehicle on a trip"])
+def test_a_feed_with_no_buses_is_stored_but_not_a_success(aws, caplog, vehicles):
+    body = vehicle_feed(vehicles, header_ts=NOW_TS)
+    session = FakeSession({FEED.url: FakeResponse(200, body)})
+    with caplog.at_level("WARNING"):
+        assert collector.poll_feed(FEED, "k", aws, BUCKET, NOW, session) is collector.Outcome.EMPTY
+    (key,) = objects(aws)
+    assert gzip.decompress(aws.get_object(Bucket=BUCKET, Key=key)["Body"].read()) == body
+    assert "empty feed=vehicle_positions" in caplog.text
+
+
+def test_an_empty_feed_is_reported_as_a_failed_poll(aws, monkeypatch):
+    boto3.client("ssm").put_parameter(Name=API_KEY_PARAMETER, Value="k", Type="SecureString")
+    feeds = {"vehicle_positions": "https://f/vp", "trip_updates": "https://f/tu"}
+    monkeypatch.setenv("FEEDS", json.dumps(feeds))
+    monkeypatch.setenv("RAW_BUCKET", BUCKET)
+    empty = vehicle_feed([], header_ts=int(time.time()))
+    session = FakeSession({url: FakeResponse(200, empty) for url in feeds.values()})
+    monkeypatch.setattr(collector, "_session", session)
+    collector._api_key_cache.clear()
+    assert collector.handler({}, None) == {"ok": 0, "failed": 2}
+    assert collector._api_key_cache == {"key": "k"}  # the feed answered, so the key is fine
     metrics = boto3.client("cloudwatch").list_metrics(Namespace="Transit/Collector")["Metrics"]
     assert {m["MetricName"] for m in metrics} == {"PollFailed"}
