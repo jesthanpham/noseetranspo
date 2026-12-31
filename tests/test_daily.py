@@ -601,6 +601,10 @@ BAD_ZIPS = {
     "truncated": gtfs_zip()[:-40],
     "corrupt deflate stream": corrupt_deflate_zip(),
     "undecodable csv": zip_of({"routes.txt": b"route_id\n\xff\xfe\n"}),
+    "malformed calendar date": zip_of(
+        {"calendar.txt": "service_id,start_date,end_date\nwk,2026-12-01,20261231\n"}
+    ),
+    "malformed exception date": zip_of({"calendar_dates.txt": "service_id,date,exception_type\nwk,1225,1\n"}),
 }
 
 
@@ -685,6 +689,28 @@ def test_a_day_uses_the_older_schedule_when_the_newer_one_is_unreadable(s3, tmp_
     paths = daily.build_day(s3, BUCKET, DAY, tmp_path)
     assert pq.read_table(paths["arrivals"]).num_rows == 1
     assert "20261202-bbbbbbbb" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("fetched", ["20261202", "20261210"], ids=["before the day", "after the day"])
+def test_a_schedule_with_a_malformed_date_is_skipped_like_the_loader_skips_it(s3, tmp_path, capsys, fetched):
+    # Every other row and file is fine, and the calendar covers the day. BigQuery never gets this version,
+    # so arrivals must not be measured against it either. Fetched after the day, it is only a last resort.
+    calendar = "service_id,start_date,end_date\nwk,20261101,20261231\nother,2026-12-01,20261231\n"
+    bad = geo_zip({"calendar.txt": calendar})
+    put_static(s3, f"{fetched}-bbbbbbbb", bad)
+    for minute, north in ((0, 400), (1, 600)):
+        t = utc(2026, 12, 4, 0, minute)
+        put(s3, "vehicle_positions", t, vp(t, north))
+    with pytest.raises(bq.BadStaticVersion):
+        bq.load_static_version(FakeClient(), "proj.raw", bad, f"{fetched}-bbbbbbbb")
+    (tmp_path / "alone").mkdir()
+    paths = daily.build_day(s3, BUCKET, DAY, tmp_path / "alone")
+    assert pq.read_table(paths["arrivals"]).num_rows == 0
+
+    put_static(s3, "20261211-cccccccc" if fetched > "20261203" else "20261101-aaaaaaaa")  # a good one
+    paths = daily.build_day(s3, BUCKET, DAY, tmp_path)
+    assert pq.read_table(paths["arrivals"]).num_rows == 1
+    assert f"static schedule {fetched}-bbbbbbbb is unreadable" in capsys.readouterr().out
 
 
 def test_a_day_whose_only_schedule_is_unreadable_has_no_arrivals(s3, tmp_path):

@@ -13,6 +13,8 @@ import pyarrow.parquet as pq
 from google.api_core.exceptions import NotFound
 from google.cloud import bigquery
 
+from transit.static import check_calendar
+
 STATIC_FILES = ("routes", "trips", "stops", "stop_times", "calendar", "calendar_dates")
 # The big ones are partitioned by fetched_date, so that a query can skip the versions it doesn't need.
 PARTITIONED_FILES = ("stop_times", "trips")
@@ -76,12 +78,14 @@ def _read_gtfs_csv(raw: bytes) -> pa.Table:
 
 
 class BadStaticVersion(Exception):
-    """The zip itself is unusable (corrupt, truncated, undecodable). Nothing has been written to BigQuery."""
+    """The zip is unusable (corrupt, truncated, undecodable, or a malformed calendar date). Nothing has been
+    written to BigQuery."""
 
 
 def _static_tables(zip_bytes: bytes, version: str) -> list[tuple[str, pa.Table]]:
     """Read every GTFS file we load before anything is written, so a bad zip can't leave a partial load."""
     try:
+        check_calendar(zip_bytes)
         with zipfile.ZipFile(io.BytesIO(zip_bytes)) as z:
             present = set(z.namelist())
             tables = []
@@ -97,7 +101,7 @@ def _static_tables(zip_bytes: bytes, version: str) -> list[tuple[str, pa.Table]]
         ValueError,
         EOFError,
         pa.ArrowException,
-    ) as e:  # ValueError: bad CSV text
+    ) as e:  # ValueError: bad CSV text or calendar date
         raise BadStaticVersion(f"{version}: {type(e).__name__}: {e}") from e
 
 

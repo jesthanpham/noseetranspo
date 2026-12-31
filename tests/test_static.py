@@ -2,8 +2,10 @@ import io
 import zipfile
 from datetime import date
 
+import pytest
+
 from tests.test_arrivals import at
-from transit.static import covers, load_trip_geometries, reissued_trips, scheduled_trips
+from transit.static import check_calendar, covers, load_trip_geometries, reissued_trips, scheduled_trips
 
 
 def zip_of(files: dict[str, str]) -> bytes:
@@ -179,3 +181,32 @@ def test_an_id_that_kept_its_trip_is_left_alone():
     # Same id, route and start, even if a later stop moved.
     old, new = {"x": ("63", "A", MORNING)}, {"x": ("63", "A", [*MORNING[:2], "08:25:00"])}
     assert reissued([("x", "63", "08:00:00")], old, new) == {}
+
+
+CALENDAR = "service_id,start_date,end_date\n"
+DATES = "service_id,date,exception_type\n"
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        {"calendar.txt": CALENDAR + "wk,2026-12-01,20261231\n"},
+        {"calendar.txt": CALENDAR + "ok,20261201,20261231\nwk,20261201,20261232\n"},
+        {"calendar.txt": CALENDAR + "wk,20261201,\n"},
+        {"calendar.txt": CALENDAR + "wk\n"},
+        {"calendar.txt": "service_id,start_date\nwk,20261201\n"},
+        {"calendar_dates.txt": DATES + "wk,2026121,1\n"},
+        {"calendar.txt": CALENDAR + "wk,20261201,20261231\n", "calendar_dates.txt": DATES + "wk,Dec 25,1\n"},
+        {"calendar.txt": CALENDAR + "wk," + "9" * 200_000 + ",20261231\n"},
+    ],
+    ids=["dashes", "no such day", "blank", "short row", "no column", "7 digits", "second file", "huge field"],
+)
+def test_a_malformed_calendar_date_is_an_error(files):
+    with pytest.raises(ValueError, match="calendar"):
+        check_calendar(zip_of(files))
+
+
+def test_good_calendars_pass():
+    check_calendar(zip_of({"calendar.txt": "\ufeff" + CALENDAR + "wk,20261201,20261231\n"}))
+    check_calendar(zip_of({"calendar.txt": CALENDAR, "calendar_dates.txt": DATES + "wk,20261225,2\n"}))
+    check_calendar(zip_of({}))

@@ -9,14 +9,21 @@ sources:
       - name: arrivals
         config:
           loaded_at_field: arrived_at
+          # The last bus gets in around 4 a.m. Ottawa time, so a normal run finds arrivals 2 hours old, and at
+          # most 21 if GitHub starts it just before midnight. With yesterday missing they are 26 to 45. One
+          # day can really be missing (an outage), so it only warns. Two days stop the build.
           freshness:
-            warn_after: {count: 30, period: hour}
+            warn_after: {count: 24, period: hour}
             error_after: {count: 48, period: hour}
       - name: positions
       - name: trips_seen
       - name: trip_statuses
       - name: polls
       - name: static_versions
+        columns:
+          - name: feed_version
+            # On the raw table: stg_static_versions is a select distinct, which would hide a duplicate.
+            data_tests: [unique]
       - name: static_routes
       - name: static_trips
       - name: static_stop_times
