@@ -548,3 +548,57 @@ class TestOutageAfterMidnight:
 
     def test_a_night_with_no_polls_at_all_is_an_outage(self):
         assert self.counts(self.judge(gap=[("00:00", 360)], morning="first")) == (0, 1)
+
+
+class TestIncrementalRuns:
+    """The big models only rebuild recent days, and only read the schedule files those days use."""
+
+    TODAY = date(2026, 12, 16)
+
+    def warehouse(self) -> Warehouse:
+        wh = Warehouse(today=self.TODAY)
+        wh.incremental = True
+        old = (DAILY, date(2026, 12, 1), date(2026, 12, 14))
+        new = (DAILY, date(2026, 12, 15), date(2026, 12, 31))
+        wh.add_schedule("20261101", services={"A": (DAILY, *YEAR)}, trips={"unused": ("A", TIMES)})
+        wh.add_schedule("20261205", services={"A": old}, trips={"old": ("A", TIMES)})
+        wh.add_schedule("20261210", services={"A": new}, trips={"new": ("A", TIMES)})
+        for day in range(8, 16):
+            wh.collect(date(2026, 12, day))
+        return wh
+
+    def test_a_recent_day_keeps_its_rows_from_an_older_schedule(self):
+        # Dec 13 and 14 still use the file fetched on the 5th, though a newer one has been out since the 10th.
+        rows = self.warehouse().rows("int_scheduled_timepoints")
+        trips = {(r["service_date"].day, r["trip_id"]) for r in rows}
+        assert trips == {(13, "old"), (14, "old"), (15, "new")}
+        assert len(rows) == 9
+
+    @pytest.mark.parametrize("since, first", [("2026-12-09", 9), ("2026-12-15", 13)])
+    def test_rebuild_from_can_only_widen_the_window(self, since, first):
+        wh = self.warehouse()
+        wh.vars = {"rebuild_from": since}
+        for model in ("int_scheduled_timepoints", "ghost_trips_daily"):
+            assert {r["service_date"].day for r in wh.rows(model)} == set(range(first, 16))
+
+    @pytest.mark.parametrize(
+        "model", ["int_scheduled_timepoints", "int_trips_mislabelled", "ghost_trips_daily"]
+    )
+    def test_the_schedule_is_filtered_by_dates_written_into_the_query(self, model):
+        # BigQuery can only skip partitions, and lower its estimate, for dates it reads in the query itself.
+        sql = self.warehouse().render(MODELS[model])
+        assert "date '2026-12-05', date '2026-12-10'" in sql
+        assert "2026-11-01" not in sql
+
+    def test_rows_loaded_before_the_table_was_partitioned_are_still_read(self):
+        wh = self.warehouse()
+        for row in wh.raw["static_stop_times"]:
+            row["fetched_date"] = None
+        assert len(wh.rows("int_scheduled_timepoints")) == 9
+
+    def test_the_models_build_before_the_table_is_partitioned(self):
+        wh = self.warehouse()
+        for table in ("static_stop_times", "static_trips"):
+            wh.con.execute(f"alter table raw.{table} drop column fetched_date")
+        assert len(wh.rows("int_scheduled_timepoints")) == 9
+        assert wh.rows("ghost_trips_daily")

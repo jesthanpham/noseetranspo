@@ -32,6 +32,55 @@
   timestamp(datetime({{ date_col }}, time(0, 0, 0)), 'America/Toronto')
 {% endmacro %}
 
+{# The days an incremental run rebuilds: the last lookback_days, or everything from `rebuild_from`
+   (YYYY-MM-DD) when a past day was reloaded. True for every day on a first build or a full refresh. #}
+{% macro in_rebuild_window(date_col) -%}
+  {%- if is_incremental() -%}
+    {{ date_col }} >= least(
+        date_sub(current_date('America/Toronto'), interval {{ var('lookback_days') }} day),
+        coalesce(safe_cast('{{ var("rebuild_from", "") }}' as date), current_date('America/Toronto'))
+    )
+  {%- else -%}
+    true
+  {%- endif -%}
+{%- endmacro %}
+
+{# Keeps an incremental run to the schedule versions its days use, which can be older than the days. The big
+   raw schedule tables are partitioned by fetched_date, but BigQuery only skips partitions, and lowers the
+   estimate it holds against the 10 GB limit, for dates written into the query. A join or a subquery on
+   the column reads everything. So the dates are looked up first. That needs int_static_version, which is
+   built earlier in the same run. Null covers rows loaded before the tables were partitioned, and then
+   nothing is skipped. Without a warehouse (dbt parse) or an earlier build there is no filter. #}
+{% macro schedule_in_use(static_version, static_versions) -%}
+  {%- if execute and is_incremental() -%}
+    {%- set in_use %}
+      select distinct v.fetched_date
+      from {{ static_version }} as d
+      inner join {{ static_versions }} as v on v.feed_version = d.feed_version
+      where {{ in_rebuild_window('d.service_date') }}
+      order by v.fetched_date
+    {% endset -%}
+    {%- set found = run_query(in_use).columns -%}
+    (fetched_date is null
+    {%- if found and found[0].values() %} or fetched_date in (
+      {%- for day in found[0].values() %}date '{{ day }}'{{ ', ' if not loop.last }}{% endfor -%}
+    ){% endif %})
+  {%- else -%}
+    true
+  {%- endif -%}
+{%- endmacro %}
+
+{# For a post_hook. An incremental run replaces the days it has rows for. A day that had rows and now has none
+   would keep the old ones, so days in the window without a scheduled trip are removed. #}
+{% macro drop_days_without_trips(buses_only=false) %}
+  delete from {{ this }}
+  where {{ in_rebuild_window('service_date') }}
+    and service_date not in (
+        select service_date from {{ ref('int_scheduled_trips') }}
+        where service_date is not null {{ 'and coalesce(route_type, 3) != 0' if buses_only }}
+    )
+{% endmacro %}
+
 {# For tests that say a recent day looks wrong. A warning in dbt build, so the site still updates. The
    last step of daily.yml runs them again with alert=true, where they fail the run and GitHub emails.
    Each looks at the last lookback_days days, so a day that was loaded late is still checked and an old

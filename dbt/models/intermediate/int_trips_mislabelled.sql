@@ -7,13 +7,6 @@
     )
 }}
 
-{% set recent_days %}
-service_date >= least(
-        date_sub(current_date('America/Toronto'), interval {{ var('lookback_days') }} day),
-        coalesce(safe_cast('{{ var("rebuild_from", "") }}' as date), current_date('America/Toronto'))
-    )
-{% endset %}
-
 -- Bus trips that ran while the feed had the bus under another trip: still signed on to its previous
 -- one, or under a made-up id that isn't in the schedule. Without this they look like no-shows
 -- (docs/feed-findings.md, 2026-12-24).
@@ -31,7 +24,19 @@ service_date >= least(
 with days as (
     select distinct service_date
     from {{ ref('stg_trips_seen') }}
-    {% if is_incremental() %} where {{ recent_days }} {% endif %}
+    where {{ in_rebuild_window('service_date') }}
+),
+
+stop_times as (
+    select *
+    from {{ ref('stg_stop_times') }}
+    where {{ schedule_in_use(ref('int_static_version'), ref('stg_static_versions')) }}
+),
+
+blocks as (
+    select feed_version, trip_id, block_id
+    from {{ ref('stg_trips') }}
+    where {{ schedule_in_use(ref('int_static_version'), ref('stg_static_versions')) }}
 ),
 
 trips as (
@@ -44,13 +49,15 @@ trips as (
         max(p.scheduled_at) as ends_at
     from {{ ref('int_scheduled_trips') }} as st
     inner join days as d on d.service_date = st.service_date
-    inner join {{ ref('stg_trips') }} as t
+    inner join blocks as t
         on t.feed_version = st.feed_version
         and t.trip_id = st.trip_id
     inner join {{ ref('int_scheduled_timepoints') }} as p
         on p.service_date = st.service_date
         and p.trip_id = st.trip_id
-    where coalesce(st.route_type, 3) != 0 and t.block_id is not null
+    where coalesce(st.route_type, 3) != 0
+        and t.block_id is not null
+        and {{ in_rebuild_window('p.service_date') }}
     group by st.service_date, st.feed_version, st.trip_id, t.block_id
 ),
 
@@ -85,7 +92,7 @@ pings as (
     left join last_timed as a
         on a.service_date = p.service_date
         and a.trip_id = p.trip_id
-    {% if is_incremental() %} where p.{{ recent_days | trim }} {% endif %}
+    where {{ in_rebuild_window('p.service_date') }}
 ),
 
 block_buses as (
@@ -117,7 +124,7 @@ passes as (
             or p.trip_id = u.trip_id
             or p.ts > timestamp_sub(p.label_ends_at, interval 1 minute)
         )
-    inner join {{ ref('stg_stop_times') }} as s
+    inner join stop_times as s
         on s.feed_version = u.feed_version
         and s.trip_id = u.trip_id
     inner join {{ ref('stg_stops') }} as g
