@@ -361,7 +361,8 @@ def test_yesterday_is_not_counted_until_it_can_be_loaded(clock, days):
     wh = one_day(TUESDAY, t1=TIMES)
     wh.collect(TUESDAY)
     wh.today, wh.clock = TUESDAY + timedelta(days=2), time.fromisoformat(clock)
-    assert [r["polls"] for r in wh.rows("collector_health")] == [1440, 0][:days]
+    polls = [r["polls"] for _, r in sorted(wh.by_day("collector_health").items())]
+    assert polls == [1440, 0][:days]
 
 
 DST_DAYS = [
@@ -412,3 +413,138 @@ def test_trip_past_midnight_belongs_to_the_day_it_started(day, at_2510):
     assert (arrival["lateness_s"], arrival["scheduled_hour"]) == (240, 1)
     ghosts = {d: r["ghost_trips"] for d, r in wh.by_day("ghost_trips_daily").items()}
     assert ghosts == {day: 0, day + timedelta(days=1): 1}  # the next night's trip is a separate one
+
+
+def many_trips(day, n=20, times=("08:00:00", "09:00:00")) -> Warehouse:
+    return one_day(day, **{f"t{i}": list(times) for i in range(n)})
+
+
+class TestEmptyVehicleFeed:
+    """A feed can answer on time with no buses in it. We saw nothing, so it is a gap."""
+
+    def test_an_empty_feed_by_day_is_a_gap_not_ghosts(self):
+        wh = many_trips(TUESDAY)
+        wh.collect(TUESDAY, empty=[("08:00", 60)])
+        (day,) = wh.rows("int_day_completeness")
+        assert (day["polls"], day["missed_minutes"]) == (1380, 60)
+        assert (day["rush_hour_gap"], day["complete"]) == (True, False)
+        (trips,) = wh.rows("ghost_trips_daily")
+        assert (trips["ghost_trips"], trips["unknown_trips"]) == (0, 20)
+
+    @pytest.mark.parametrize("buses, missed", [(4, 60), (5, 0), (20, 0)])  # 20 trips are due: a quarter is 5
+    def test_a_nearly_empty_feed_is_a_gap_too(self, buses, missed):
+        wh = many_trips(TUESDAY)
+        wh.collect(TUESDAY, buses=buses)
+        (day,) = wh.rows("int_day_completeness")
+        # Blind while the trips run, 08:00 to 09:00 with both ends included.
+        assert day["missed_minutes"] == (61 if missed else 0)
+
+    @pytest.mark.parametrize("trips", [0, 4])
+    def test_a_quiet_night_is_not_a_gap(self, trips):
+        wh = one_day(TUESDAY, morning=TIMES, **{f"n{i}": ["03:00:00", "04:00:00"] for i in range(trips)})
+        wh.collect(TUESDAY, empty=[("02:30", 120)])
+        (day,) = wh.rows("int_day_completeness")
+        assert (day["polls"], day["missed_minutes"], day["complete"]) == (1440, 0, True)
+
+    def test_polls_loaded_before_they_had_a_count_are_not_empty(self):
+        wh = many_trips(TUESDAY)
+        wh.collect(TUESDAY)
+        (day,) = wh.rows("int_day_completeness")
+        assert (day["polls"], day["missed_minutes"], day["complete"]) == (1440, 0, True)
+
+    def test_the_models_build_before_raw_polls_has_the_column(self):
+        wh = many_trips(TUESDAY)
+        wh.collect(TUESDAY)
+        wh.con.execute("alter table raw.polls drop column records")
+        (day,) = wh.rows("int_day_completeness")
+        assert (day["polls"], day["complete"]) == (1440, True)
+        assert len(wh.rows("ghost_trips_daily")) == 1
+
+
+class TestTripUpdateGaps:
+    """Cancellation notices come from trip updates. A gap there can only hide a notice."""
+
+    def judge(self, **collect):
+        # An unseen trip with a notice, one without, one that ran, one whose notice we could not have missed.
+        noon = ["12:00:00", "12:40:00"]
+        wh = one_day(TUESDAY, cancelled=noon, no_trace=noon, ran=noon, evening=["19:00:00", "19:40:00"])
+        wh.collect(TUESDAY, **collect)
+        wh.see(TUESDAY, "ran", {1: ottawa(TUESDAY, "12:00"), 2: ottawa(TUESDAY, "12:40")})
+        wh.status(TUESDAY, "cancelled", canceled=True)
+        (day,) = wh.rows("ghost_trips_daily")
+        return wh, (day["ghost_trips"], day["unknown_trips"], day["canceled_trips"])
+
+    def test_no_gap(self):
+        assert self.judge()[1] == (2, 0, 1)
+
+    # A notice is looked for from 30 minutes before the trip to 13 after it: 11:30 to 12:53, 83 minutes.
+    # Blind from the last good poll before the gap to the first after it.
+    @pytest.mark.parametrize("kind", ["updates_missed", "updates_empty"])
+    @pytest.mark.parametrize(
+        "why, gap, unknown",
+        [
+            ("covers all of it", ("11:00", 150), 1),
+            ("29 minutes left", ("12:00", 60), 1),
+            ("30 minutes left", ("12:01", 60), 0),
+            ("too short to hide a notice", ("12:00", 48), 0),
+            ("another time of day", ("14:00", 120), 0),
+        ],
+    )
+    def test_only_a_gap_that_could_hide_a_notice_counts(self, kind, why, gap, unknown):
+        assert self.judge(**{kind: [gap]})[1] == (2 - unknown, unknown, 1), why
+
+    def test_uptime_and_completeness_do_not_change(self):
+        wh, _ = self.judge(updates_missed=[("06:00", 720)])
+        (health,) = wh.rows("collector_health")
+        assert (health["polls"], health["uptime_pct"], health["missed_minutes"]) == (1440, 1.0, 0)
+        assert (health["rush_hour_gap"], health["complete"]) == (False, True)
+
+
+class TestOutageAfterMidnight:
+    """The night's last trips run after midnight, and the first run after them must know if we were watching."""
+
+    WEDNESDAY = TUESDAY + timedelta(days=1)
+
+    def judge(self, *, gap, morning):
+        """The Tuesday night trip on the first morning, or a day later when Wednesday is loaded too."""
+        wh = one_day(TUESDAY, night=["24:50:00", "25:10:00"])
+        wh.collect(TUESDAY, night=gap)
+        if morning == "second":
+            wh.today = TUESDAY + timedelta(days=2)
+            wh.collect(self.WEDNESDAY, missed=gap, updates_missed=gap, night=[])
+        return wh
+
+    def counts(self, wh):
+        day = wh.by_day("ghost_trips_daily")[TUESDAY]
+        return day["ghost_trips"], day["unknown_trips"]
+
+    @pytest.mark.parametrize("morning", ["first", "second"])
+    @pytest.mark.parametrize(
+        "gap, expected", [([], (1, 0)), ([("00:40", 40)], (0, 1)), ([("04:00", 60)], (1, 0))]
+    )
+    def test_both_mornings_say_the_same(self, morning, gap, expected):
+        assert self.counts(self.judge(gap=gap, morning=morning)) == expected
+
+    def test_a_gap_seen_by_both_days_is_counted_once(self):
+        # 40 minutes scheduled, 11 of them hidden. Counted twice it would leave 18, under the 20 needed.
+        wh = one_day(TUESDAY, night=["24:50:00", "25:30:00"])
+        gap = [("01:00", 10)]
+        wh.collect(TUESDAY, night=gap)
+        wh.collect(self.WEDNESDAY, missed=gap, updates_missed=gap, night=[])
+        wh.today = TUESDAY + timedelta(days=2)
+        assert self.counts(wh) == (1, 0)
+
+    def test_the_night_does_not_count_towards_the_day(self):
+        wh = self.judge(gap=[("00:10", 300)], morning="first")
+        (health,) = wh.rows("collector_health")
+        assert (health["polls"], health["expected_polls"], health["uptime_pct"]) == (1440, 1440, 1.0)
+        assert (health["missed_minutes"], health["complete"]) == (0, True)
+
+    def test_a_day_loaded_without_its_night_is_not_an_outage(self):
+        wh = one_day(TUESDAY, night=["24:50:00", "25:10:00"])
+        wh.collect(TUESDAY)
+        assert self.counts(wh) == (1, 0)
+        assert wh.rows("int_collector_gaps") == []
+
+    def test_a_night_with_no_polls_at_all_is_an_outage(self):
+        assert self.counts(self.judge(gap=[("00:00", 360)], morning="first")) == (0, 1)

@@ -17,6 +17,13 @@
 -- of its scheduled time because of collector gaps, so it could have run without us seeing it. A notice
 -- doesn't settle it: most cancelled trips run after all (493 of 613 on Dec 17 to 22, 2026).
 --
+-- A trip with no bus and no notice is unknown too if an outage of the trip updates feed could have hidden
+-- its notice: we were watching that feed for less than 30 minutes, from 30 minutes before the trip to 13
+-- after it. Notices usually stay up until about 13 minutes after the trip should have ended. In a
+-- test on 98 real notices, a 48-minute outage hid the whole notice for 22% of the trips it left under 30
+-- minutes, and 5% of the others it touched (docs/feed-findings.md). A trip with a bus or a notice is never
+-- affected.
+--
 -- Blind spot: a bus that signs on to a trip and never leaves is "seen", so that trip isn't a ghost.
 -- Trips that no gap touches are always judged, however short. 20 minutes comes from cutting 50-minute
 -- holes into three days of real data (docs/feed-findings.md).
@@ -43,7 +50,8 @@ spans as (
 ),
 
 -- Trips a collector gap touched, and how much of their scheduled time we were watching.
--- Matched on time, not on service day: a trip can run past midnight into the next day's gaps.
+-- Matched on time, not on service day: a trip can run past midnight, and the next day's early gaps are
+-- there from the first morning.
 gapped as (
     select
         s.service_date,
@@ -53,13 +61,37 @@ gapped as (
         - sum(timestamp_diff(least(s.ends_at, g.gap_end), greatest(s.starts_at, g.gap_start), second)) as watched_s
     from spans as s
     inner join {{ ref('int_collector_gaps') }} as g
-        on g.gap_start < s.ends_at
+        on g.feed = 'vehicle_positions'
+        and g.gap_start < s.ends_at
         and g.gap_end > s.starts_at
     group by s.service_date, s.trip_id, s.starts_at, s.ends_at
 ),
 
 hidden as (
     select service_date, trip_id from gapped where watched_s < 20 * 60
+),
+
+-- When each trip's cancellation notice would have been up, and the trips whose notice a trip updates
+-- outage could have hidden.
+notice_spans as (
+    select
+        service_date,
+        trip_id,
+        timestamp_sub(starts_at, interval 30 minute) as starts_at,
+        timestamp_add(ends_at, interval 13 minute) as ends_at
+    from spans
+),
+
+notice_hidden as (
+    select s.service_date, s.trip_id
+    from notice_spans as s
+    inner join {{ ref('int_collector_gaps') }} as g
+        on g.feed = 'trip_updates'
+        and g.gap_start < s.ends_at
+        and g.gap_end > s.starts_at
+    group by s.service_date, s.trip_id, s.starts_at, s.ends_at
+    having timestamp_diff(s.ends_at, s.starts_at, second)
+        - sum(timestamp_diff(least(s.ends_at, g.gap_end), greatest(s.starts_at, g.gap_start), second)) < 30 * 60
 ),
 
 ran as (
@@ -87,14 +119,15 @@ trips as (
     select
         s.service_date,
         c.trip_id is not null and r.trip_id is null and h.trip_id is null as is_canceled,
-        c.trip_id is null and v.trip_id is null and h.trip_id is null as is_ghost,
-        h.trip_id is not null
-        and ((c.trip_id is null and v.trip_id is null) or (c.trip_id is not null and r.trip_id is null)) as is_unknown
+        c.trip_id is null and v.trip_id is null and h.trip_id is null and n.trip_id is null as is_ghost,
+        (c.trip_id is null and v.trip_id is null and (h.trip_id is not null or n.trip_id is not null))
+        or (c.trip_id is not null and r.trip_id is null and h.trip_id is not null) as is_unknown
     from scheduled as s
     left join seen as v using (service_date, trip_id)
     left join ran as r using (service_date, trip_id)
     left join canceled as c using (service_date, trip_id)
     left join hidden as h using (service_date, trip_id)
+    left join notice_hidden as n using (service_date, trip_id)
 )
 
 select

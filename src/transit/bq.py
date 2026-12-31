@@ -24,6 +24,8 @@ def load_partition(
         source_format=bigquery.SourceFormat.PARQUET,
         write_disposition=bigquery.WriteDisposition.WRITE_TRUNCATE,
         time_partitioning=bigquery.TimePartitioning(field="service_date", expiration_ms=expiration_ms),
+        # A column added to a table that already has data. Other days read as null until reloaded.
+        schema_update_options=[bigquery.SchemaUpdateOption.ALLOW_FIELD_ADDITION],
     )
     with open(path, "rb") as f:
         client.load_table_from_file(f, f"{table_id}${service_date:%Y%m%d}", job_config=config).result()

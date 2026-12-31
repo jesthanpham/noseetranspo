@@ -716,7 +716,7 @@ th, td { white-space: nowrap; }
   var MAX_DOTS = 40;              // per route
   var BUS_M_PER_MIN = 200;        // illustrative speed along the line, metres per simulated minute
   var SPEED = 8;                  // replay minutes per real second (slow enough that rush hour lasts a while)
-  var MIN_HOUR_ARR = 20, MIN_RANK_ARR = 200, DBT_TESTS = 40, DBT_WARN = 5;   // DBT_WARN: the tests in dbt/tests that don't stop the update: two set to severity warn, three that call data_alert()
+  var MIN_HOUR_ARR = 20, MIN_RANK_ARR = 200, DBT_TESTS = 42, DBT_WARN = 5;   // DBT_WARN: the tests in dbt/tests that don't stop the update: two set to severity warn, three that call data_alert()
   var PV_MIN_ROUTES = 3, PV_MIN_VOTES = 15;   // The people's vote shows once this many routes have dislikes and this many votes are in
   var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var BUSY_ARR = 215;              // routes with at least this many arrivals in the data get the stronger line tier

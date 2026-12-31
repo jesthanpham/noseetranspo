@@ -142,22 +142,48 @@ class Warehouse:
                     | {"arrival_time": arrival, "timepoint": "1"}
                 )
 
-    def collect(self, day, *, missed=(), stale=()):
-        """One vehicle-position poll a minute over the Ottawa day. missed and stale are
-        (first "HH:MM", minutes) stretches with no poll, or with a feed stuck on an old snapshot."""
+    def collect(
+        self,
+        day,
+        *,
+        missed=(),
+        stale=(),
+        empty=(),
+        updates_missed=(),
+        updates_empty=(),
+        night=None,
+        buses=None,
+    ):
+        """One poll of each feed a minute over the Ottawa day. missed, stale and empty are
+        (first "HH:MM", minutes) stretches with no vehicle poll, a feed stuck on an old snapshot, or a
+        feed with no vehicles. updates_missed and updates_empty are the same for trip updates.
+        night: also load the polls up to 06:00 the next day, as the daily job does. A list of
+        (first "HH:MM", minutes) stretches after midnight with no poll of either feed.
+        buses: how many vehicles a normal poll has. Without it, or anything above that needs a count,
+        the day is as it was loaded before polls had one: no counts and no night."""
+        if buses is None and (empty or updates_empty or night is not None):
+            buses = 50
+        self._poll("vehicle_positions", day, day, "24:00", missed, stale, empty, buses)
+        self._poll("trip_updates", day, day, "24:00", updates_missed, (), updates_empty, buses)
+        if night is not None:
+            for feed in ("vehicle_positions", "trip_updates"):
+                self._poll(feed, day, day + timedelta(days=1), "06:00", night, (), (), buses)
+
+    def _poll(self, feed, service_date, day, until, missed, stale, empty, records):
         start = ottawa(day, "00:00").timestamp()
-        end = ottawa(day + timedelta(days=1), "00:00").timestamp()
+        end = ottawa(day + timedelta(days=1), "00:00") if until == "24:00" else ottawa(day, until)
 
         def within(ts, stretches):
             return any(0 <= ts - ottawa(day, at).timestamp() < 60 * n for at, n in stretches)
 
-        for ts in range(int(start), int(end), 60):
+        for ts in range(int(start), int(end.timestamp()), 60):
             if not within(ts, missed):
                 feed_ts = ts - (3600 if within(ts, stale) else 5)
                 self.raw["polls"].append(
-                    {"service_date": day, "feed": "vehicle_positions"}
+                    {"service_date": service_date, "feed": feed}
                     | {"polled_at": datetime.fromtimestamp(ts, TZ)}
                     | {"feed_ts": datetime.fromtimestamp(feed_ts, TZ)}
+                    | {"records": 0 if within(ts, empty) else records}
                 )
 
     def see(self, day, trip, arrivals=None):

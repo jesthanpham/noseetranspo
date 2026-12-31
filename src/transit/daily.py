@@ -97,6 +97,7 @@ SCHEMAS = {
             ("feed", pa.string()),
             ("polled_at", pa.timestamp("s", tz="UTC")),
             ("feed_ts", pa.timestamp("s", tz="UTC")),
+            ("records", pa.int64()),  # vehicles on a trip, or trip updates; null if the file was unreadable
         ]
     ),
 }
@@ -250,9 +251,11 @@ def build_day(s3, bucket: str, service_date: date, out_dir: Path) -> dict[str, P
     tu_keys = list_raw_keys(s3, bucket, TU_FEED, service_date)
 
     feed_ts: dict[str, int | None] = {}
+    counts: dict[str, int | None] = {}
     pings = []
     for key, ts, records in _read(s3, bucket, vp_keys, parse_vehicle_positions):
         feed_ts[key] = ts
+        counts[key] = len(records) if ts else None
         pings += records
     pings = [p for p in pings if _date_of(p.start_date, p.ts) == service_date]
 
@@ -260,6 +263,7 @@ def build_day(s3, bucket: str, service_date: date, out_dir: Path) -> dict[str, P
     updates: dict[Label, dict] = {}
     for key, ts, records in _read(s3, bucket, tu_keys, parse_trip_updates):
         feed_ts[key] = ts
+        counts[key] = len(records) if ts else None
         for s in records:
             if _date_of(s.start_date, s.ts) != service_date:
                 continue
@@ -316,16 +320,19 @@ def build_day(s3, bucket: str, service_date: date, out_dir: Path) -> dict[str, P
         if row["last_seen"] >= kept["last_seen"]:
             kept["last_relationship"], kept["last_seen"] = row["last_relationship"], row["last_seen"]
 
+    # Up to 06:00 the next day, like everything else here, so that an outage after midnight is known on
+    # the first morning. All under this service date: missed_dates reads any row as "that day is loaded".
+    # The next day has the same early polls again, so dbt goes by polled_at and counts each one once.
     polls = [
         {
             "service_date": service_date,
             "feed": feed,
             "polled_at": _polled_at(k),
             "feed_ts": _utc(feed_ts[k]) if feed_ts.get(k) else None,
+            "records": counts[k],
         }
         for feed, keys in ((VP_FEED, vp_keys), (TU_FEED, tu_keys))
         for k in keys
-        if _polled_at(k).astimezone(TZ).date() == service_date
     ]
 
     return {
