@@ -2,7 +2,7 @@
 
 `raw.static_stop_times` and `raw.static_trips` hold every schedule version. New projects get them partitioned by `fetched_date`, so a query can skip the versions it doesn't need. A project that was loaded before that has to be converted once, by hand. Nothing breaks until then: the loader and the models see that the column is missing and read every version, as before.
 
-Merge the code first, then convert. Either order works, and so does a daily run landing in between. If the tables are converted first, the old loader leaves `fetched_date` empty on a new version. The models read rows with an empty date every time, so nothing is lost, only not skipped.
+Merge the code, let one Daily pipeline run finish, then convert. Step 4 fails without that run, because it needs tables the new code builds. Converting before merging is safe too, but step 4 still has to wait for that run. In that order the old loader leaves `fetched_date` empty on a new version. The models read rows with an empty date every time, so nothing is lost, only not skipped.
 
 Pick a moment when the Daily pipeline workflow isn't running, so no version is loaded between the copy and the swap. Run the SQL with `bq query --use_legacy_sql=false --location=US`, from top to bottom.
 
@@ -52,6 +52,8 @@ alter table raw.static_trips_partitioned rename to static_trips;
 ```
 
 ## 4. Rebuild two models
+
+This needs one finished Daily pipeline run on the new code. Before that it stops with `Name feed not found`, and the old `ghost_trips_daily` stays as it was.
 
 `int_scheduled_timepoints` and `ghost_trips_daily` used to be plain tables. An incremental run updates them correctly but can't partition them, so rebuild them once:
 
