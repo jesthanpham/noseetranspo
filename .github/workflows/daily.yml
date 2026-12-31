@@ -54,11 +54,20 @@ jobs:
         env:
           DAY: ${{ inputs.date }}
 
+      # Stops here if nothing has arrived for 48 hours, though the load said it worked. Not when reloading
+      # a given date: that must work while the newest days are still missing.
+      - name: dbt source freshness
+        if: inputs.date == ''
+        working-directory: dbt
+        run: |
+          uvx --from 'dbt-core==1.12.8' --with 'dbt-bigquery==1.12.5' \
+            dbt source freshness --profiles-dir .
+
       - name: dbt build (models + tests)
         working-directory: dbt
         # A reloaded past day must also rebuild the incremental models from that day on.
         run: |
-          uvx --from 'dbt-core>=1.10' --with 'dbt-bigquery>=1.10' \
+          uvx --from 'dbt-core==1.12.8' --with 'dbt-bigquery==1.12.5' \
             dbt build --profiles-dir . ${DAY:+--vars "{rebuild_from: $DAY}"}
         env:
           DAY: ${{ inputs.date }}
@@ -86,7 +95,7 @@ jobs:
         if: ${{ !cancelled() && steps.export.outcome == 'success' }}
         working-directory: dbt
         run: |
-          uvx --from 'dbt-core>=1.10' --with 'dbt-bigquery>=1.10' \
+          uvx --from 'dbt-core==1.12.8' --with 'dbt-bigquery==1.12.5' \
             dbt test --profiles-dir . --select tag:alert --vars '{alert: true}' && exit 0
-          echo "::error::The site was updated, but a day from the last 3 looks wrong. The log above names the check, and dbt/tests has a file for each one that says what it means."
+          echo "::error::The site was updated, but a day from the last 3 looks wrong, or a stored schedule has a malformed date. The log above names the check. dbt/tests or dbt/models/staging/staging.yml says what it means."
           exit 1
