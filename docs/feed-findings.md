@@ -148,3 +148,38 @@ Checked with a real key, around 1 a.m. Eastern (76 vehicles in service).
 - Limits: only the schedule just before the day's one is checked. If an old id was reused for a trip on the
   same route at the same start time, it is taken as today's trip. The reverse is not handled: a few buses
   finishing Dec 23 after midnight already sent ids from the new file. No count changed because of it.
+
+## Found on 2026-12-31: empty feeds, and how long cancellation notices stay up
+
+Checked on every saved file from Dec 17 to 30, 2026.
+
+- On Dec 18 at 00:53 and 00:54 both feeds answered on time with nothing in them, while 48 to 50 trips were
+  due. They came back a minute later. Those two polls counted as good, so an empty feed for longer would have
+  turned every trip it hid into a ghost.
+- All the other 20,109 vehicle polls with 5 or more trips due had at least as many buses as trips due, in rush
+  hour and at 4 a.m. (counting the buses in each file, not the times of their positions). So `int_polls` calls
+  a poll no good when it has under a quarter of the buses due. That flags the 2 empty polls on Dec 18 and
+  nothing on the other 13 days. Dec 18 goes from 5 missed minutes to 7 and is still a full day.
+- Nothing between a quarter and all of the buses has been seen, so there is no evidence for a stricter rule.
+  A snowstorm could really take half of them off the road, and calling that a gap would hide the ghosts.
+- Trip updates fail more often than vehicle positions: 48 minutes in a row on Dec 20, and 79 that day in all,
+  on a day with no vehicle gap.
+- Notices for the 98 cancelled trips no bus ran, on the 11 days without a long outage: half went up at
+  least 30 minutes before the trip, and two in three stayed until 10 minutes or more after it should have ended,
+  usually 13. About 1 in 5 were only up for 10 minutes or less.
+- To see when an outage could hide a whole notice, outages were cut into those days at every 5 minutes. "Watched"
+  is the part of the time from 30 minutes before the trip to 13 after it that was left. Trips the outage
+  didn't touch are left out:
+
+  | Outage | Notice hidden, under 30 minutes watched | Notice hidden, 30 or more |
+  | --- | --- | --- |
+  | 10 min | none get that low | 15 of 1,769 (0.8%) |
+  | 20 min | 7 of 12 | 33 of 1,953 (1.7%) |
+  | 48 min | 66 of 297 (22%) | 102 of 2,256 (4.5%) |
+  | 120 min | 734 of 1,831 (40%) | 181 of 2,094 (8.6%) |
+
+- So an unseen trip without a notice is "can't tell" under 30 watched minutes. That changes 2 trips, both
+  route 162 on Dec 20 (07:20 and 08:00): 49 ghosts become 47. A few very short notices can still be missed.
+- No bus ran those trips either way, and only the reason is unknown. They leave the total, as other unknown
+  trips do, so a long trip updates outage makes the published total slightly low. At most 1.8% of a day's
+  trips had no bus, so trip update gaps alone can't reach the 10% that holds a day's counts back.

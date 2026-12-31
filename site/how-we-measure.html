@@ -66,12 +66,12 @@
       Since the feed had that bus under another trip, we ask for more proof: one bus has to pass at least 80% of the stops, in the right direction, around the right time.</p>
     <p>OC Transpo also gives trips new ID numbers when it publishes a new schedule, and some buses keep sending the old ones for a while.
       We match those to the new schedule by route, start time and stops, so those trips count as "showed up" and their lateness is measured too.</p>
-    <p>The total covers the last 7 full days, or as many as we have. Partial days are left out (see below), and so are trips we may have missed because of a gap in our data.</p>
+    <p>The total covers the last 7 full days, or as many as we have. Partial days are left out (see below), and so are trips we may have missed because of a gap in our data. That includes trips whose cancellation notice we could have missed, because notices come in a separate feed that sometimes stops.</p>
 
     <h2>Missing data</h2>
     <p>A day is marked <strong>partial</strong> if we missed
       more than 30 minutes in total, or more than 10 minutes in a row during rush hour (7–9 a.m. or 3–6 p.m.).
-      If the feed stops updating, or a saved file can't be read, those minutes count as missed too.
+      If the feed stops updating, has almost no buses in it when many should be out, or a saved file can't be read, those minutes count as missed too.
       If a daily run fails, the next one also loads whatever is missing from the last 3 days.
       Partial days are left out of averages and rankings. Rankings cover the last 7 full days, or as many as we have so far. A route needs at least 200 arrivals on those days to be ranked.</p>
 

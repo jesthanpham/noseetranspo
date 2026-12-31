@@ -120,11 +120,40 @@ def test_build_day_writes_tables_for_the_service_date_only(s3, tmp_path):
     statuses = pq.read_table(paths["trip_statuses"]).to_pylist()
     assert [(s["trip_id"], s["ever_canceled"]) for s in statuses] == [("t5", True)]
     polls = pq.read_table(paths["polls"]).to_pylist()
-    assert sorted((p["feed"], p["service_date"]) for p in polls) == [
-        ("trip_updates", DAY),
-        ("vehicle_positions", DAY),
-        ("vehicle_positions", DAY),
-    ]  # polls belong to the Ottawa calendar date: the 01:00 Dec 4 poll counts toward Dec 4
+    assert {p["service_date"] for p in polls} == {DAY}
+    assert sorted((p["feed"], p["polled_at"]) for p in polls) == [
+        ("trip_updates", t),
+        *(("vehicle_positions", at) for at in (t, t1b, t2, t2b, t3, t3b)),
+    ]  # up to 06:00 the next day, so an outage after midnight shows on the first morning
+
+
+def test_polls_count_what_each_feed_had(s3, tmp_path):
+    t = utc(2026, 12, 4, 0, 0)
+    bus = {"vehicle_id": "v1", "trip_id": "t1", "start_date": "20261203", "ts": int(t.timestamp())}
+    parked = {"vehicle_id": "v3", "ts": int(t.timestamp())}  # on no trip, so it says nothing about one
+    feeds = [[bus, bus | {"vehicle_id": "v2"}, parked], [], [bus | {"start_date": "20261204"}]]
+    for minute, vehicles in enumerate(feeds):
+        put(s3, "vehicle_positions", t + timedelta(minutes=minute), vehicle_feed(vehicles))
+    put(s3, "vehicle_positions", t + timedelta(minutes=3), b"\xff\xff not protobuf")
+    put(s3, "trip_updates", t + timedelta(minutes=4), trip_update_feed([{"trip_id": "t1"}]))
+    put(s3, "trip_updates", t + timedelta(minutes=5), trip_update_feed([]))
+    polls = pq.read_table(daily.build_day(s3, BUCKET, DAY, tmp_path)["polls"]).to_pylist()
+    polls.sort(key=lambda p: p["polled_at"])
+    # Counted per poll, whatever day the trips belong to. Not known for the unreadable file.
+    assert [p["records"] for p in polls] == [2, 0, 1, None, 1, 0]
+
+
+def test_a_missed_day_is_still_found_after_the_day_before_it_was_loaded(s3, run):
+    # Dec 3's polls run to 06:00 on Dec 4. They must not make Dec 4 look loaded.
+    for day in (3, 4, 5):
+        for hour in (7, 17):  # 02:00 and 12:00 Ottawa
+            t = utc(2026, 12, day, hour)
+            put(s3, "vehicle_positions", t, vehicle_feed([], header_ts=int(t.timestamp())))
+    warehouse = Warehouse()
+    run(warehouse, "--date", "2026-12-03")
+    assert warehouse.polls == set(dec(3))
+    run(warehouse)
+    assert warehouse.loaded == dec(3, 5, 4)
 
 
 def test_build_day_with_no_data_writes_empty_tables(s3, tmp_path):
@@ -198,6 +227,21 @@ def test_load_static_version_skips_loaded_version():
     client = FakeClient(loaded={"20261203-abcd1234"})
     assert bq.load_static_version(client, "proj.raw", gtfs_zip(), "20261203-abcd1234") is False
     assert client.loads == []
+
+
+def test_load_partition_accepts_a_new_column(tmp_path):
+    # raw.polls got its records column after it had data. BigQuery refuses a new column by default.
+    path = tmp_path / "a.parquet"
+    path.write_bytes(b"PAR1data")
+    seen = {}
+
+    class Client(FakeClient):
+        def load_table_from_file(self, f, destination, job_config):
+            seen["options"] = job_config.schema_update_options
+            return FakeJob()
+
+    bq.load_partition(Client(), "proj.raw.polls", path, DAY)
+    assert seen["options"] == ["ALLOW_FIELD_ADDITION"]
 
 
 def test_load_partition_can_expire_old_partitions(tmp_path):
