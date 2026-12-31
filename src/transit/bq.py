@@ -14,6 +14,8 @@ from google.api_core.exceptions import NotFound
 from google.cloud import bigquery
 
 STATIC_FILES = ("routes", "trips", "stops", "stop_times", "calendar", "calendar_dates")
+# The big ones are partitioned by fetched_date, so that a query can skip the versions it doesn't need.
+PARTITIONED_FILES = ("stop_times", "trips")
 
 
 def load_partition(
@@ -39,13 +41,24 @@ def loaded_versions(client, dataset: str) -> set[str]:
     return {r["feed_version"] for r in rows}
 
 
-def _append_parquet(client, table_id: str, table: pa.Table) -> None:
+def _partitioned_by_fetch_date(client, table_id: str) -> bool:
+    """A table that doesn't exist yet will be. One from before the migration (docs/schedule-partitions.md)
+    isn't, and must not get the column: it would be null for every older version, so dbt would skip them."""
+    try:
+        partitioning = client.get_table(table_id).time_partitioning
+    except NotFound:
+        return True
+    return partitioning is not None and partitioning.field == "fetched_date"
+
+
+def _append_parquet(client, table_id: str, table: pa.Table, partition_field: str | None = None) -> None:
     buf = io.BytesIO()
     pq.write_table(table, buf)
     buf.seek(0)
     config = bigquery.LoadJobConfig(
         source_format=bigquery.SourceFormat.PARQUET,
         write_disposition=bigquery.WriteDisposition.WRITE_APPEND,
+        time_partitioning=partition_field and bigquery.TimePartitioning(field=partition_field),
         schema_update_options=[bigquery.SchemaUpdateOption.ALLOW_FIELD_ADDITION],
     )
     client.load_table_from_file(buf, table_id, job_config=config).result()
@@ -95,14 +108,24 @@ def load_static_version(client, dataset: str, zip_bytes: bytes, version: str) ->
         return False
     tables = _static_tables(zip_bytes, version)
     fetched = date(int(version[:4]), int(version[4:6]), int(version[6:8]))
+    partitioned = {
+        name for name in PARTITIONED_FILES if _partitioned_by_fetch_date(client, f"{dataset}.static_{name}")
+    }
     # A load that failed halfway left some files appended: remove them so a retry can't duplicate rows.
     for name in STATIC_FILES:
+        sql = f"delete from `{dataset}.static_{name}` where feed_version = '{version}'"
+        if name in partitioned:  # read this version's partition, not all of them
+            sql += f" and (fetched_date = '{fetched}' or fetched_date is null)"
         try:
-            client.query(f"delete from `{dataset}.static_{name}` where feed_version = '{version}'").result()
+            client.query(sql).result()
         except NotFound:
             pass
     for name, table in tables:
-        _append_parquet(client, f"{dataset}.static_{name}", table)
+        if name in partitioned:
+            dates = pa.array([fetched] * table.num_rows, pa.date32())
+            table = table.append_column("fetched_date", dates)
+        field = "fetched_date" if name in partitioned else None
+        _append_parquet(client, f"{dataset}.static_{name}", table, field)
     _append_parquet(
         client,
         f"{dataset}.static_versions",

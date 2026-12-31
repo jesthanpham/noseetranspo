@@ -56,7 +56,7 @@ jobs:
 
       - name: dbt build (models + tests)
         working-directory: dbt
-        # A reloaded past day must also rebuild the incremental lateness model from that day on.
+        # A reloaded past day must also rebuild the incremental models from that day on.
         run: |
           uvx --from 'dbt-core>=1.10' --with 'dbt-bigquery>=1.10' \
             dbt build --profiles-dir . ${DAY:+--vars "{rebuild_from: $DAY}"}

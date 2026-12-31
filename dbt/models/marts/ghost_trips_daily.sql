@@ -1,3 +1,12 @@
+{{
+    config(
+        materialized='incremental',
+        incremental_strategy='insert_overwrite',
+        partition_by={'field': 'service_date', 'data_type': 'date'},
+        post_hook='{{ drop_days_without_trips(buses_only=true) }}',
+    )
+}}
+
 -- Ghost bus: a scheduled trip with no bus on it at all that day and no cancellation notice.
 -- A trip we saw but could not time at every stop is not a ghost, and neither is one a bus drove while
 -- labelled as another trip (int_trips_mislabelled). A ghost can be a real no-show or a
@@ -27,25 +36,38 @@
 -- Blind spot: a bus that signs on to a trip and never leaves is "seen", so that trip isn't a ghost.
 -- Trips that no gap touches are always judged, however short. 20 minutes comes from cutting 50-minute
 -- holes into three days of real data (docs/feed-findings.md).
+--
+-- Incremental like the models it reads. After a rule change, rebuild it with a full refresh.
 with scheduled as (
     select distinct service_date, trip_id
     from {{ ref('int_scheduled_trips') }}
-    where coalesce(route_type, 3) != 0
+    where coalesce(route_type, 3) != 0 and {{ in_rebuild_window('service_date') }}
+),
+
+mislabelled as (
+    select service_date, trip_id
+    from {{ ref('int_trips_mislabelled') }}
+    where {{ in_rebuild_window('service_date') }}
 ),
 
 seen as (
-    select service_date, trip_id from {{ ref('stg_trips_seen') }}
+    select service_date, trip_id
+    from {{ ref('stg_trips_seen') }}
+    where {{ in_rebuild_window('service_date') }}
     union distinct
-    select service_date, trip_id from {{ ref('int_trips_mislabelled') }}
+    select service_date, trip_id from mislabelled
 ),
 
 canceled as (
-    select distinct service_date, trip_id from {{ ref('stg_trip_statuses') }} where ever_canceled
+    select distinct service_date, trip_id
+    from {{ ref('stg_trip_statuses') }}
+    where ever_canceled and {{ in_rebuild_window('service_date') }}
 ),
 
 spans as (
     select service_date, trip_id, min(scheduled_at) as starts_at, max(scheduled_at) as ends_at
     from {{ ref('int_scheduled_timepoints') }}
+    where {{ in_rebuild_window('service_date') }}
     group by service_date, trip_id
 ),
 
@@ -94,25 +116,38 @@ notice_hidden as (
         - sum(timestamp_diff(least(s.ends_at, g.gap_end), greatest(s.starts_at, g.gap_start), second)) < 30 * 60
 ),
 
+stops as (
+    select feed_version, trip_id, stop_sequence
+    from {{ ref('stg_stop_times') }}
+    where {{ schedule_in_use(ref('int_static_version'), ref('stg_static_versions')) }}
+),
+
+arrivals as (
+    select service_date, trip_id, stop_sequence
+    from {{ ref('stg_arrivals') }}
+    where {{ in_rebuild_window('service_date') }}
+),
+
 ran as (
     select st.service_date, st.trip_id
     from {{ ref('int_scheduled_trips') }} as st
-    inner join {{ ref('stg_stop_times') }} as s
+    inner join stops as s
         on s.feed_version = st.feed_version
         and s.trip_id = st.trip_id
-    left join {{ ref('stg_arrivals') }} as a
+    left join arrivals as a
         on a.service_date = st.service_date
         and a.trip_id = st.trip_id
         and a.stop_sequence = s.stop_sequence
     left join gapped as g
         on g.service_date = st.service_date
         and g.trip_id = st.trip_id
+    where {{ in_rebuild_window('st.service_date') }}
     group by st.service_date, st.trip_id, g.watched_s, g.scheduled_s
     having count(distinct a.stop_sequence) > 0
         and count(distinct a.stop_sequence)
         >= 0.5 * coalesce(safe_divide(g.watched_s, g.scheduled_s), 1) * count(distinct s.stop_sequence)
     union distinct
-    select service_date, trip_id from {{ ref('int_trips_mislabelled') }}
+    select service_date, trip_id from mislabelled
 ),
 
 trips as (
