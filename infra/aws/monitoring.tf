@@ -43,6 +43,25 @@ resource "aws_cloudwatch_metric_alarm" "collector_polls_low" {
   ok_actions          = [aws_sns_topic.alerts.arn]
 }
 
+# The same for trip updates, where cancellation notices come from. OC Transpo drops this feed more often:
+# from Dec 17 to 31, 2026 it went under 10 in 15 minutes 6 times after the first hour, against once for
+# vehicle positions.
+resource "aws_cloudwatch_metric_alarm" "trip_update_polls_low" {
+  alarm_name          = "${var.project}-trip-update-polls-low"
+  alarm_description   = "Fewer than 10 successful trip-update polls in 15 minutes."
+  namespace           = "Transit/Collector"
+  metric_name         = "PollSucceeded"
+  dimensions          = { Feed = "trip_updates" }
+  statistic           = "Sum"
+  period              = 900
+  evaluation_periods  = 1
+  threshold           = 10
+  comparison_operator = "LessThanThreshold"
+  treat_missing_data  = "breaching"
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+  ok_actions          = [aws_sns_topic.alerts.arn]
+}
+
 resource "aws_cloudwatch_metric_alarm" "snapshot_errors" {
   alarm_name          = "${var.project}-snapshot-errors"
   alarm_description   = "The daily static schedule snapshot failed."

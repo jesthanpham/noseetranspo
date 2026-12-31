@@ -1,11 +1,16 @@
-{# A column the GTFS feed may or may not include. Returns the cast column, or a typed NULL. #}
-{% macro optional_col(relation, column, type='string') %}
+{# A column the table may not have: GTFS files leave some out, and a new raw column only appears with the
+   first load. Returns the cast column, or a typed NULL. GTFS columns are text, where blank means null. #}
+{% macro optional_col(relation, column, type='string', text=true) %}
   {%- set names = [] -%}
   {%- if execute -%}
     {%- set names = adapter.get_columns_in_relation(relation) | map(attribute='name') | map('lower') | list -%}
   {%- endif -%}
   {%- if column | lower in names -%}
+    {%- if text -%}
     safe_cast(nullif(trim({{ column }}), '') as {{ type }})
+    {%- else -%}
+    {{ column }}
+    {%- endif -%}
   {%- else -%}
     cast(null as {{ type }})
   {%- endif -%}

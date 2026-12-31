@@ -2,8 +2,9 @@
 
 Raw responses are stored unchanged (gzipped) so any later parsing bug can be fixed by reprocessing.
 A failed poll writes nothing and is reported as a CloudWatch metric; it never raises, so one bad
-feed can't stop the others. A stale feed (one whose own timestamp is old) is still stored, but it is
-reported as a failed poll, so the "polls low" alarm covers a feed stuck on an old snapshot.
+feed can't stop the others. A stale feed (one whose own timestamp is old) or an empty one is still
+stored, but it is reported as a failed poll, so the "polls low" alarms cover a feed that answers but
+says nothing.
 """
 
 import gzip
@@ -37,6 +38,7 @@ FRESH_SECONDS = 180
 class Outcome(Enum):
     STORED = "stored"  # fresh feed, saved: the only outcome counted as PollSucceeded
     STALE = "stale"  # saved, but the feed's own timestamp is old, missing or in the future
+    EMPTY = "empty"  # saved, but no trip in it: even at 3 a.m. the real feeds have at least 10
     FAILED = "failed"  # nothing saved
 
 
@@ -73,6 +75,9 @@ def poll_feed(feed: FeedConfig, api_key: str, s3, bucket: str, now: datetime, se
         age = "missing" if ts is None else f"{now.timestamp() - ts:.0f}s"
         log.warning("poll stale feed=%s: header timestamp age=%s", feed.name, age)
         return Outcome.STALE
+    if not has_trips(resp.content):
+        log.warning("poll empty feed=%s", feed.name)
+        return Outcome.EMPTY
     return Outcome.STORED
 
 
@@ -84,6 +89,13 @@ def is_gtfs_realtime(body: bytes) -> bool:
     except DecodeError:
         return False
     return bool(feed.header.gtfs_realtime_version)
+
+
+def has_trips(body: bytes) -> bool:
+    """Whether the feed names any trip: a vehicle on one, or an update to one."""
+    feed = rt.FeedMessage()
+    feed.ParseFromString(body)
+    return any(e.vehicle.trip.trip_id or e.trip_update.trip.trip_id for e in feed.entity)
 
 
 def _api_key(ssm) -> str:
@@ -115,6 +127,6 @@ def handler(event, context) -> dict:
         ],
     )
     ok = sum(stored.values())
-    if not ok and Outcome.FAILED in results.values():  # a stale feed doesn't mean the key is wrong
+    if not ok and Outcome.FAILED in results.values():  # a stale or empty feed doesn't mean the key is wrong
         _api_key_cache.clear()  # if the key was changed, the next run reads the new one
     return {"ok": ok, "failed": len(results) - ok}
