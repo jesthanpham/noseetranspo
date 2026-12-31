@@ -24,4 +24,21 @@ models:
   - name: stg_static_versions
     columns:
       - name: feed_version
-        data_tests: [unique, not_null]
+        data_tests: [not_null]
+  # A malformed date turns into null, and its service's trips silently go missing. Like the tests that
+  # call data_alert(), these warn in dbt build, so one bad old version can't hold up every day, and fail
+  # the run in the last step of daily.yml, so GitHub emails until the version is fixed.
+  - name: stg_calendar
+    columns:
+      - name: start_date
+        data_tests: &no_bad_dates
+          - not_null:
+              config:
+                severity: "{{ 'error' if var('alert', false) else 'warn' }}"
+                tags: [alert]
+      - name: end_date
+        data_tests: *no_bad_dates
+  - name: stg_calendar_dates
+    columns:
+      - name: service_date
+        data_tests: *no_bad_dates

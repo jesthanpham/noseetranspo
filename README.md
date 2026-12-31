@@ -66,7 +66,7 @@ DBT_SQL_TESTS=required uv run --with duckdb==2.0.1 --with sqlglot==30.41.0 --wit
 dbt runs through `uvx` in its own environment, because dbt-bigquery's protobuf pin conflicts with `gtfs-realtime-bindings`.
 
 ```bash
-cd dbt && BQ_PROJECT=any uvx --from 'dbt-core>=1.10' --with 'dbt-bigquery>=1.10' dbt parse --profiles-dir .
+cd dbt && BQ_PROJECT=any uvx --from 'dbt-core==1.12.8' --with 'dbt-bigquery==1.12.5' dbt parse --profiles-dir .
 ```
 
 To look at the site:
@@ -97,13 +97,17 @@ After the site is updated, the last step of the daily pipeline checks the last 3
 - `assert_buses_match_their_trips_route`: 5 or more buses are credited with a trip on a route other than the one the feed says they're on.
 - `assert_lateness_sane`: an arrival is more than 3 hours off its schedule.
 
-All three flagged 2026-12-24 as it was first loaded, when a schedule change made buses that ran look missing. None flags it since it was reloaded with the fix, and none flags another day from Dec 17 to 26. They catch sudden problems. A small error spread over many days can still get through. The same day can email up to 3 days in a row.
+The same step also fails while a stored schedule has a malformed calendar date, which would drop that service's trips.
+
+All three checks above flagged 2026-12-24 as it was first loaded, when a schedule change made buses that ran look missing. None flags it since it was reloaded with the fix, and none flags another day from Dec 17 to 26. They catch sudden problems. A small error spread over many days can still get through. The same day can email up to 3 days in a row.
 
 ## Cost
 
 It is designed to cost cents a month. Lambda stays inside its always-free allowance: one collector invocation a minute polls every feed, about 43,200 invocations a month plus one snapshot a day, against 1 million free requests. Even if every run lasted the full 30-second timeout at 256 MB, that is about 324,000 GB-seconds against 400,000 free. S3 is expected to hold a few GB, and BigQuery stays inside its free 10 GB of storage and 1 TB of queries per month. Budgets on both clouds email at the first sign of spend, and dbt's `pipeline_cost` model tracks BigQuery bytes billed per day.
 
-In its first 7 days (Dec 17 to 23, 2026), the collector captured 98.6% of minutes. `dbt build` runs 42 data tests on every load.
+In its first 7 days (Dec 17 to 23, 2026), the collector captured 98.6% of minutes. `dbt build` runs 45 data tests on every load.
+
+Before the build, `dbt source freshness` stops the run if no arrival is newer than 48 hours, and warns after 24. A run that reloads a given date skips it.
 
 Outages and fixes are logged in [docs/incidents.md](docs/incidents.md). Notes on what the real OC Transpo feeds contain are in [docs/feed-findings.md](docs/feed-findings.md).
 

@@ -17,11 +17,33 @@ from dataclasses import dataclass
 from datetime import date
 
 from transit.geometry import Shape, TripGeometry, project_stops
+from transit.parse import valid_date
 
 
 def _rows(z: zipfile.ZipFile, name: str) -> Iterator[dict[str, str]]:
     with z.open(name) as raw:
         yield from csv.DictReader(io.TextIOWrapper(raw, encoding="utf-8-sig", newline=""))
+
+
+def check_calendar(zip_bytes: bytes) -> None:
+    """Raise ValueError if a date in the calendar files isn't YYYYMMDD. One bad date would stop every dbt
+    build. The loader (bq.py) and the daily job both call this, so a version that is kept out of BigQuery is
+    never used to work out arrivals."""
+    with zipfile.ZipFile(io.BytesIO(zip_bytes)) as z:
+        files = z.namelist()
+        for name, columns in (
+            ("calendar.txt", ("start_date", "end_date")),
+            ("calendar_dates.txt", ("date",)),
+        ):
+            if name not in files:
+                continue
+            try:
+                for n, row in enumerate(_rows(z, name), start=2):
+                    for column in columns:
+                        if not valid_date(row.get(column) or ""):
+                            raise ValueError(f"{name} line {n}: {column} is {row.get(column)!r}")
+            except csv.Error as e:
+                raise ValueError(f"{name}: {e}") from e
 
 
 def covers(zip_bytes: bytes, service_date: date) -> bool:

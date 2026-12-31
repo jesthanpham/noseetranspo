@@ -63,13 +63,19 @@ RAW_SCHEMAS = SCHEMAS | {name: pa.schema(list(cols.items())) for name, cols in S
 
 
 def translate(sql: str, today: date, clock: time = NINE_AM) -> str:
-    """BigQuery SQL to DuckDB. Anything sqlglot reports as unsupported raises, with one exception below."""
+    """BigQuery SQL to DuckDB. Anything sqlglot reports as unsupported raises, with the exceptions below."""
 
     def rewrite(node):
         if isinstance(node, exp.CurrentDate):  # a fixed clock, so fixtures don't age
             return exp.cast(exp.Literal.string(today.isoformat()), "date")
         if isinstance(node, exp.CurrentDatetime):
             return exp.cast(exp.Literal.string(datetime.combine(today, clock).isoformat(" ")), "timestamp")
+        # sqlglot has no DuckDB version of safe.parse_date. try_strptime also gives null for a bad date.
+        if isinstance(node, exp.SafeFunc) and isinstance(node.this, exp.StrToDate):
+            parse = node.this
+            return exp.cast(
+                exp.func("try_strptime", parse.this, parse.args["format"], dialect="duckdb"), "date"
+            )
         # DuckDB has no LIMIT inside ARRAY_AGG. For array_agg(x order by y limit 1)[offset(0)] the limit
         # only saves memory: element 0 of the full ordered array is the same value. Drop it for exactly
         # that shape; any other limit still raises.
