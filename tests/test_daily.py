@@ -8,6 +8,7 @@ import boto3
 import pyarrow.parquet as pq
 import pytest
 from google.api_core.exceptions import NotFound
+from google.cloud import bigquery
 from moto import mock_aws
 
 from tests.feedgen import trip_update_feed, vehicle_feed
@@ -168,14 +169,27 @@ class FakeJob:
 
 class FakeClient:
     project = "proj"
+    partitioned = True  # raw.static_stop_times and static_trips, as get_table finds them
 
     def __init__(self, loaded=()):
         self.loads = []
+        self.partitions = {}  # table: the column a load partitions it by
         self.loaded = set(loaded)
 
     def load_table_from_file(self, f, destination, job_config):
-        self.loads.append((destination, job_config.write_disposition, f.read()[:4]))
+        body = f.read()
+        self.loads.append((destination, job_config.write_disposition, body[:4]))
+        if job_config.time_partitioning:
+            self.partitions[destination] = job_config.time_partitioning.field
+        if destination.endswith(".static_stop_times"):
+            self.stop_times = pq.read_table(io.BytesIO(body)).to_pylist()
         return FakeJob()
+
+    def get_table(self, table_id):
+        if self.partitioned is None:
+            raise NotFound(table_id)
+        field = "fetched_date" if self.partitioned else None
+        return type("T", (), {"time_partitioning": field and bigquery.TimePartitioning(field=field)})()
 
     def query(self, sql, job_config=None):
         class Q:
@@ -221,6 +235,31 @@ def test_load_static_version_appends_each_file_with_version():
         "proj.raw.static_versions",
     ]
     assert {w for _, w, _ in client.loads} == {"WRITE_APPEND"}
+
+
+@pytest.mark.parametrize("partitioned", [True, None], ids=["partitioned", "not created yet"])
+def test_big_static_tables_are_partitioned_by_fetch_date(partitioned):
+    client = RecordingClient()
+    client.partitioned = partitioned
+    bq.load_static_version(client, "proj.raw", gtfs_zip(), "20261203-abcd1234")
+    big = {"proj.raw.static_stop_times", "proj.raw.static_trips"}
+    assert client.partitions == dict.fromkeys(big, "fetched_date")
+    assert [r["fetched_date"] for r in client.stop_times] == [DAY]
+    # The clean-up before a load must not read every version. Null: rows an older loader left behind.
+    pruned = {
+        q.split("`")[1] for q in client.sql if "(fetched_date = '2026-12-03' or fetched_date is null)" in q
+    }
+    assert pruned == big
+
+
+def test_a_table_that_is_not_partitioned_yet_is_loaded_as_before():
+    # Adding the column there would leave it null on every older version.
+    client = RecordingClient()
+    client.partitioned = False
+    bq.load_static_version(client, "proj.raw", gtfs_zip(), "20261203-abcd1234")
+    assert client.partitions == {}
+    assert "fetched_date" not in client.stop_times[0]
+    assert not [q for q in client.sql if "fetched_date" in q]
 
 
 def test_load_static_version_skips_loaded_version():
@@ -432,6 +471,9 @@ class Warehouse:
             self.polls_exists = True
             self.polls |= {r["service_date"] for r in rows}
         return FakeJob()
+
+    get_table = FakeClient.get_table
+    partitioned = True
 
     def query(self, sql, job_config=None):
         if ".polls`" not in sql:

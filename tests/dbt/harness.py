@@ -4,8 +4,9 @@ with sqlglot and executes it on small fixtures. This checks the models' logic.
 It cannot catch errors only BigQuery raises: type and coercion rules, name resolution (a HAVING that
 reads an alias), correlated subqueries it refuses to run, permissions and bytes-billed limits. Both
 errors fixed after the first real dbt run were of that kind. It also doesn't run the incremental merge
-(int_stop_lateness is always built in full), the generic tests in the .yml files, or pipeline_cost,
-which reads BigQuery's own job history. A function DuckDB treats differently could also mislead.
+(models are built in full, or with `incremental` just the rows a merge would write), post_hooks, the
+generic tests in the .yml files, or pipeline_cost, which reads BigQuery's own job history. A function
+DuckDB treats differently could also mislead.
 
 The packages below are not project dependencies. Without them these tests skip, unless
 DBT_SQL_TESTS=required (set in CI), which turns a missing package into an error.
@@ -15,6 +16,7 @@ import importlib
 import os
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import pyarrow as pa
 import pytest
@@ -43,11 +45,13 @@ STATIC_COLUMNS = {
     "static_versions": {"feed_version": STRING, "fetched_date": DATE},
     # GTFS files are loaded with every column as a string.
     "static_routes": dict.fromkeys(["feed_version", "route_id", "route_short_name", "route_type"], STRING),
-    "static_trips": dict.fromkeys(["feed_version", "trip_id", "route_id", "service_id", "block_id"], STRING),
+    "static_trips": dict.fromkeys(["feed_version", "trip_id", "route_id", "service_id", "block_id"], STRING)
+    | {"fetched_date": DATE},
     "static_stops": dict.fromkeys(["feed_version", "stop_id", "stop_lat", "stop_lon"], STRING),
     "static_stop_times": dict.fromkeys(
         ["feed_version", "trip_id", "stop_id", "stop_sequence", "arrival_time", "timepoint"], STRING
-    ),
+    )
+    | {"fetched_date": DATE},
     "static_calendar": dict.fromkeys(
         ["feed_version", "service_id", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]
         + ["sunday", "start_date", "end_date"],
@@ -95,6 +99,10 @@ class Warehouse:
         self.clock = NINE_AM  # Ottawa time of the dbt run
         self.raw = {name: [] for name in RAW_SCHEMAS}
         self._con = None
+        # Render the models as an incremental run does. Only the rows such a run would write are built:
+        # they aren't merged into an older table.
+        self.incremental = False
+        self.vars = {}  # as passed to dbt with --vars
 
     # --- fixtures ---
 
@@ -132,14 +140,14 @@ class Warehouse:
             route = "1-373" if trip in rail else "10-1"
             self.raw["static_trips"].append(
                 v
-                | {"trip_id": trip, "route_id": route, "service_id": service}
+                | {"trip_id": trip, "route_id": route, "service_id": service, "fetched_date": fetched}
                 | {"block_id": (blocks or {}).get(trip)}
             )
             for n, arrival in enumerate(times, start=1):
                 self.raw["static_stop_times"].append(
                     v
                     | {"trip_id": trip, "stop_id": f"s{n}", "stop_sequence": str(n)}
-                    | {"arrival_time": arrival, "timepoint": "1"}
+                    | {"arrival_time": arrival, "timepoint": "1", "fetched_date": fetched}
                 )
 
     def collect(
@@ -232,15 +240,22 @@ class Warehouse:
         env.globals.update(
             ref=self._ref,
             source=lambda schema, table: f"{schema}.{table}",
-            var=lambda name, default=None: VARS.get(name, default),
+            var=lambda name, default=None: (VARS | self.vars).get(name, default),
             config=lambda **_: "",
-            is_incremental=lambda: False,
+            is_incremental=lambda: self.incremental,
+            run_query=self._run_query,
             execute=True,
             adapter=self,
         )
         macros = env.from_string((DBT / "macros/helpers.sql").read_text()).module
         env.globals.update({k: v for k, v in vars(macros).items() if not k.startswith("_")})
         return env.from_string(path.read_text()).render()
+
+    def _run_query(self, sql: str):
+        """dbt's run_query: a table whose columns are read with columns[n].values()."""
+        rows = self._query(translate(sql, self.today, self.clock))
+        columns = zip(*(r.values() for r in rows), strict=True)
+        return SimpleNamespace(columns=[SimpleNamespace(values=lambda c=c: c) for c in columns])
 
     def get_columns_in_relation(self, relation: str) -> list[dict]:
         return [{"name": r["column_name"]} for r in self._query(f"describe {relation}")]

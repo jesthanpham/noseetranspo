@@ -12,12 +12,7 @@
 -- `rebuild_from` (YYYY-MM-DD) when a past day was reloaded.
 with arrivals as (
     select * from {{ ref('stg_arrivals') }}
-    {% if is_incremental() %}
-    where service_date >= least(
-        date_sub(current_date('America/Toronto'), interval {{ var('lookback_days') }} day),
-        coalesce(safe_cast('{{ var("rebuild_from", "") }}' as date), current_date('America/Toronto'))
-    )
-    {% endif %}
+    where {{ in_rebuild_window('service_date') }}
 ),
 
 joined as (
@@ -40,6 +35,7 @@ joined as (
         and s.stop_sequence = a.stop_sequence
         and s.stop_id = a.stop_id
     where not s.is_origin and not s.is_terminus
+        and {{ in_rebuild_window('s.service_date') }}
 )
 
 select
