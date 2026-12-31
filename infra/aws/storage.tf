@@ -10,6 +10,14 @@ resource "aws_s3_bucket_public_access_block" "raw" {
   restrict_public_buckets = true
 }
 
+# Raw files are never meant to change. This keeps the old copy if one is overwritten or deleted by mistake.
+resource "aws_s3_bucket_versioning" "raw" {
+  bucket = aws_s3_bucket.raw.id
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
 resource "aws_ecr_repository" "lambda" {
   name                 = "${var.project}-lambda"
   image_tag_mutability = "MUTABLE"

@@ -29,7 +29,14 @@ from transit.arrivals import infer_arrivals
 from transit.config import TZ
 from transit.geometry import TripGeometry
 from transit.parse import header_timestamp, parse_trip_updates, parse_vehicle_positions
-from transit.static import Label, covers, load_trip_geometries, reissued_trips, scheduled_trips
+from transit.static import (
+    Label,
+    check_calendar,
+    covers,
+    load_trip_geometries,
+    reissued_trips,
+    scheduled_trips,
+)
 
 VP_FEED, TU_FEED = "vehicle_positions", "trip_updates"
 WINDOW_END_HOUR_NEXT_DAY = 6  # trips that started on the service date can run past midnight
@@ -206,6 +213,7 @@ def _read_schedule(
     def covers_day(version: str) -> bool:
         data = download(version)
         try:
+            check_calendar(data)
             return covers(data, service_date)
         except _UNREADABLE_ZIP:
             print(f"static schedule {version} is unreadable: using an older one")
@@ -236,9 +244,12 @@ def _read_schedule(
         if version is None:
             print("no trips seen or no readable static schedule available: no arrivals can be inferred")
             return {}, {}
+        if version in unreadable:  # found while choosing, and picked anyway as the last resort
+            continue
         data = download(version)
         renamed = renamed_since_the_schedule_before(version)
         try:
+            check_calendar(data)
             trip_ids = {renamed.get(label, label[0]) for label in labels}
             return renamed, load_trip_geometries(data, trip_ids)
         except _UNREADABLE_ZIP:

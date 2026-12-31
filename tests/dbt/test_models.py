@@ -602,3 +602,17 @@ class TestIncrementalRuns:
             wh.con.execute(f"alter table raw.{table} drop column fetched_date")
         assert len(wh.rows("int_scheduled_timepoints")) == 9
         assert wh.rows("ghost_trips_daily")
+
+
+def test_a_malformed_calendar_date_does_not_stop_the_models():
+    # The loader rejects these, so this is a backstop for one that got in: only its own service is lost,
+    # and the not_null tests on the staging models say so.
+    wh = one_day(TUESDAY, t1=TIMES)
+    wh.collect(TUESDAY)
+    good = wh.raw["static_calendar"][0]
+    wh.raw["static_calendar"].append(good | {"service_id": "BAD", "start_date": "2026-01-01"})
+    exception = {"feed_version": "20260101", "service_id": "BAD", "date": "Dec 8", "exception_type": "1"}
+    wh.raw["static_calendar_dates"].append(exception)
+    assert [r["trip_id"] for r in wh.rows("int_scheduled_trips")] == ["t1"]
+    assert [r["service_id"] for r in wh.rows("stg_calendar") if r["start_date"] is None] == ["BAD"]
+    assert [r["service_date"] for r in wh.rows("stg_calendar_dates")] == [None]
