@@ -10,6 +10,10 @@ Live: https://noseetranspo.benzpham.com [![CI](https://github.com/jesthanpham/no
 
 *Power BI report on the site's data: 12 full days from Dec 18 to 30, 2026. Dec 21 is left out because its data was incomplete.*
 
+![Databricks SQL dashboard with three charts of average minutes late: by route, with route 7 the latest at about 6; by hour, peaking at about 3.9 at 2 p.m.; and by day, highest on Dec 20 at about 5](docs/img/databricks-delays.png)
+
+*An earlier Databricks SQL dashboard: 8 full days from Dec 18 to 26, 2026, also without Dec 21. It covers fewer days, so its averages differ from the Power BI report.*
+
 A public site that shows how late Ottawa's buses actually run. A small AWS Lambda saves OC
  Transpo's live vehicle feed every minute. Once a day, a batch job compares where vehicles actually were with the published schedule, and the site shows the results. The jokes are in the headlines. The numbers are measured.
 
