@@ -6,7 +6,10 @@ Live: https://noseetranspo.benzpham.com [![CI](https://github.com/jesthanpham/no
 
 [![The NoSeeTranspo home page: 2.4 min late in large type beside a map of Ottawa's bus routes, with dots coloured by how late each route runs](docs/img/site.png)](https://noseetranspo.benzpham.com)
 
-A public site that shows how late Ottawa's buses actually run. A small AWS Lambda saves OC Transpo's live vehicle feed every minute. Once a day, a batch job compares where vehicles actually were with the published schedule, and the site shows the results. The jokes are in the headlines. The numbers are measured.
+[noseetranspo_delays.pdf](https://github.com/user-attachments/files/37069069/noseetranspo_delays.pdf)
+
+A public site that shows how late Ottawa's buses actually run. A small AWS Lambda saves OC
+ Transpo's live vehicle feed every minute. Once a day, a batch job compares where vehicles actually were with the published schedule, and the site shows the results. The jokes are in the headlines. The numbers are measured.
 
 Not affiliated with the City of Ottawa or OC Transpo. Uses OC Transpo open data under the City of Ottawa Open Data licence.
 
