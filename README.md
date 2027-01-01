@@ -6,7 +6,9 @@ Live: https://noseetranspo.benzpham.com [![CI](https://github.com/jesthanpham/no
 
 [![The NoSeeTranspo home page: 2.4 min late in large type beside a map of Ottawa's bus routes, with dots coloured by how late each route runs](docs/img/site.png)](https://noseetranspo.benzpham.com)
 
-[noseetranspo_delays.pdf](https://github.com/user-attachments/files/37069069/noseetranspo_delays.pdf)
+![Power BI report with three bar charts of average minutes late: by hour, peaking at 3.6 at 2 p.m.; by route, with route 7 the latest busy route at 5.6; and by day, highest on Dec 20 at 5.0](docs/img/power-bi-delays.png)
+
+*Power BI report on the site's data: 12 full days from Dec 18 to 30, 2026. Dec 21 is left out because its data was incomplete.*
 
 A public site that shows how late Ottawa's buses actually run. A small AWS Lambda saves OC
  Transpo's live vehicle feed every minute. Once a day, a batch job compares where vehicles actually were with the published schedule, and the site shows the results. The jokes are in the headlines. The numbers are measured.
