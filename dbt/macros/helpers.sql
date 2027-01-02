@@ -88,3 +88,22 @@
 {% macro data_alert() %}
   {{ config(severity=('error' if var('alert', false) else 'warn'), tags=['alert']) }}
 {% endmacro %}
+
+{# The day the weekday window of /ops counts back from: today, or `ops_as_of` (YYYY-MM-DD) for a preview of
+   a past date. Nothing else may use ops_as_of. #}
+{% macro ops_today() -%}
+  {%- if var('ops_as_of', '') -%} date '{{ var("ops_as_of", "") }}'
+  {%- else -%} current_date('America/Toronto')
+  {%- endif -%}
+{%- endmacro %}
+
+{# The fixed range the /ops rollups read. Written as plain dates so BigQuery skips the other partitions. #}
+{% macro in_ops_range(date_col) -%}
+  {{ date_col }} >= date_sub({{ ops_today() }}, interval {{ var('ops_lookback_days') }} day)
+    and {{ date_col }} < {{ ops_today() }}
+{%- endmacro %}
+
+{# The routes on /ops, as a quoted list. #}
+{% macro ops_route_list() -%}
+  {%- for route in var('ops_routes') %}'{{ route }}'{{ ', ' if not loop.last }}{% endfor -%}
+{%- endmacro %}
