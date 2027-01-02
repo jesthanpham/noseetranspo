@@ -6,6 +6,10 @@ Live: https://noseetranspo.benzpham.com [![CI](https://github.com/jesthanpham/no
 
 [![The NoSeeTranspo home page: 2.4 min late in large type beside a map of Ottawa's bus routes, with dots coloured by how late each route runs](docs/img/site.png)](https://noseetranspo.benzpham.com)
 
+[![The /ops page for route 6 at midday: a chart with one row per segment showing scheduled runtime, observed median and 85th percentile, and a table of the same figures; Beechwood / Mackay to Rideau A runs 3.1 min over schedule](docs/img/ops.png)](https://noseetranspo.benzpham.com/ops)
+
+*The runtimes page, `/ops`, on a preview of three weekdays: Dec 18, 22 and 23, 2026. The last two fall in the school break, which the live page leaves out.*
+
 ![Power BI report with three bar charts of average minutes late: by hour, peaking at 3.6 at 2 p.m.; by route, with route 7 the latest busy route at 5.6; and by day, highest on Dec 20 at 5.0](docs/img/power-bi-delays.png)
 
 *Power BI report on the site's data: 12 full days from Dec 18 to 30, 2026. Dec 21 is left out because its data was incomplete.*
