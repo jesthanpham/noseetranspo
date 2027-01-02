@@ -1,4 +1,6 @@
 import json
+import threading
+import time
 from datetime import UTC, date, datetime
 
 import pytest
@@ -227,6 +229,20 @@ def test_a_failed_write_leaves_no_partial_file(tmp_path, monkeypatch):
 
     monkeypatch.setattr("pathlib.Path.replace", full_disk)
     assert export(tmp_path, ALL_ROWS) == "failed"
+    assert files(tmp_path) == SITE_FILES
+
+
+def test_a_hung_ops_query_fails_ops_only(tmp_path, monkeypatch):
+    class Hung(FakeClient):
+        def query(self, sql):
+            if ".ops_runtime_cells`" in sql:
+                threading.Event().wait(30)
+            return super().query(sql)
+
+    monkeypatch.setattr("transit.export.OPS_TIMEOUT_S", 0.1)
+    started = time.monotonic()
+    assert export_all(Hung(ALL_ROWS), "proj.analytics", tmp_path) == "failed"
+    assert time.monotonic() - started < 5
     assert files(tmp_path) == SITE_FILES
 
 

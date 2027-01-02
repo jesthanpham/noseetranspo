@@ -9,7 +9,8 @@
 -- One row per scheduled timepoint of each trip on the /ops routes, without the trip's first and last stop.
 -- Each row is also the start of a segment, which runs to the trip's next timepoint (to_stop_id, null on the
 -- last row). The lateness columns are null where the bus got no arrival, and observed_s is null unless both
--- ends got one, so a missing arrival is never bridged.
+-- ends got one, so a missing arrival is never bridged. It is also null when it comes out as zero or less: two
+-- buses can report one trip, and then the next stop can have an earlier arrival than this one.
 --
 -- Everything on the page about runtimes and adherence comes from here, so the two can't disagree.
 with timepoints as (
@@ -64,7 +65,11 @@ select
     s.on_time,
     s.to_stop_id,
     timestamp_diff(s.to_scheduled_at, s.scheduled_at, second) as scheduled_s,
-    timestamp_diff(s.to_arrived_at, s.arrived_at, second) as observed_s
+    if(
+        timestamp_diff(s.to_arrived_at, s.arrived_at, second) > 0,
+        timestamp_diff(s.to_arrived_at, s.arrived_at, second),
+        null
+    ) as observed_s
 from segments as s
 inner join {{ ref('ops_trips_daily') }} as t
     on t.service_date = s.service_date

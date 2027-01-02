@@ -1,6 +1,7 @@
 # Every morning: load yesterday (and any recent day a run missed) from S3 into BigQuery, run dbt
 # (models + data-quality tests), export the marts to JSON and publish the site. If dbt tests fail,
-# the site keeps yesterday's data. The /ops page is built in steps of its own that can't hold the rest up.
+# the site keeps yesterday's data. The /ops page is built in steps of its own: if they
+# fail, the rest still publishes.
 name: Daily pipeline
 
 on:
@@ -134,7 +135,8 @@ jobs:
       - name: Fail if /ops was not updated
         if: ${{ !cancelled() }}
         run: |
-          if [ "$OPS_BUILD" = failure ] || [ "$OPS_EXPORT" = failed ]; then
+          # Skipped means an earlier step already failed the run.
+          if { [ "$OPS_BUILD" != success ] && [ "$OPS_BUILD" != skipped ]; } || [ "$OPS_EXPORT" = failed ]; then
             echo "::error::The home page was handled as usual, but /ops was not updated (ops build: $OPS_BUILD, ops export: ${OPS_EXPORT:-not run}). See those steps. If days are missing from /ops, run this workflow with the first missing date."
             exit 1
           fi

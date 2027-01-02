@@ -35,7 +35,7 @@ vars:
   # A bus whose median arrival at the start of a segment is earlier than this is waiting, not losing time.
   ops_hold_s: -60
   # Days no timetable is set from. Both ends count. The only copy of this list: the page prints it from here.
-  # Holidays: the nine under Ontario's Employment Standards Act, plus Civic Holiday. Breaks: the Ottawa-Carleton
+  # Holidays: the nine under Ontario's Employment Standards Act, plus Civic Holiday. Breaks and Easter Monday: the Ottawa-Carleton
   # District School Board's 2026-2027 calendar. Its 2027-2028 calendar wasn't out on 2027-01-02, so the last
   # entry is a guess to check. The list ends with 2027 and needs new dates before then.
   ops_excluded_days:
@@ -43,6 +43,7 @@ vars:
     - {from: "2027-02-15", to: "2027-02-15", reason: "Family Day"}
     - {from: "2027-03-15", to: "2027-03-19", reason: "March break"}
     - {from: "2027-03-26", to: "2027-03-26", reason: "Good Friday"}
+    - {from: "2027-03-29", to: "2027-03-29", reason: "Easter Monday, schools closed"}
     - {from: "2027-05-24", to: "2027-05-24", reason: "Victoria Day"}
     - {from: "2027-07-01", to: "2027-07-01", reason: "Canada Day"}
     - {from: "2027-08-02", to: "2027-08-02", reason: "Civic Holiday"}

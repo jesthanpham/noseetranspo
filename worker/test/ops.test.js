@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  NO_DATA, adherenceSection, chart, day, headlineText, healthSection, isStale, min, page, render, runtimeSection, stopName, viewFrom,
+  NO_DATA, adherenceSection, chart, day, narrowLines, headlineText, healthSection, isStale, min, page, render, runtimeSection, stopName, viewFrom,
 } from "../../site/assets/ops.js";
 
 const NOW = new Date("2027-03-10T18:00:00Z"); // 13:00 in Toronto
@@ -178,6 +178,77 @@ test("health shows a real 0 as 0 and an unknown as not counted", () => {
   assert.match(html, /another trip's label not counted/);
   assert.match(html, /not in the schedule not counted/);
   assert.match(text(healthSection({ ...fixture(), health: null }, NOW)), /No data health figures for a complete day yet/);
+});
+
+test("one missing field in meta, window or health shows the one message", () => {
+  quietly(() => {
+    const broken = (path) => { const f = fixture(); const [a, b] = path.split("."); if (b) delete f[a][b]; else delete f[a]; return f; };
+    const fields = [...Object.keys(fixture().meta).map((k) => `meta.${k}`), "window.days", "window.enough", "health", "meta", "window"];
+    assert.ok(fields.includes("meta.newest_loaded_day") && fields.includes("meta.hold_s"));
+    for (const f of fields) assert.equal(render(broken(f), "?route=7&dir=0&band=mid", NOW, WIDTH), NO_DATA, f);
+    for (const k of ["generated_at", "newest_loaded_day", "min_trips"]) {
+      for (const bad of [null, "soon", {}]) assert.equal(render(fixture({ meta: { [k]: bad } }), "", NOW, WIDTH), NO_DATA, k);
+    }
+  });
+  assert.notEqual(render(fixture(), "?route=7&dir=0&band=mid", NOW, WIDTH), NO_DATA);
+  assert.notEqual(render({ ...fixture({ meta: { latest_complete_day: null } }), health: null }, "", NOW, WIDTH), NO_DATA);
+});
+
+// --- the chart when it is narrow ---
+
+const LONG = { from_stop_name: "WAJASHK / ALGONQUIN COLLEGE RESIDENCE", to_stop_name: "QUEENSWAY CARLETON / EMERGENCY" };
+const held = (o = {}) => cell({ is_held: true, too_little_time: false, ...o });
+const spare = (o = {}) => quiet({ more_time_than_needed: true, excess_median_s: -130, ...o });
+
+// The text boxes of a chart, with a width per letter that is wide for 13px type.
+const boxes = (svg) => [...svg.matchAll(/<text([^>]*)>([^<]*)<\/text>/g)].map(([, attrs, words]) => {
+  const num = (name) => Number(attrs.match(new RegExp(` ${name}="([^"]*)"`))[1]);
+  const w = words.replace(/&#\d+;/g, "x").length * 7;
+  const x = num("x") - (/text-anchor="end"/.test(attrs) ? w : /text-anchor="middle"/.test(attrs) ? w / 2 : 0);
+  return { words, x, right: x + w, y: num("y") };
+});
+
+for (const width of [358, 720, 852, 976, 1192]) {
+  test(`at ${width} px the chart prints the flag words and no text runs into other text`, () => {
+    const svg = chart([cell(LONG), spare(LONG), held(LONG), few(LONG), cell(), held({ in_main_pattern: false }), few({ trips: 35 })], fixture().meta, width);
+    const shown = svg.replace(/<title>.*?<\/title>/g, "");
+    for (const words of ["too little time", "more time than needed", "arrives early and waits", "fewer than 30 trips", "fewer than 3 days"]) {
+      assert.ok(shown.includes(words), words);
+    }
+    const all = boxes(svg);
+    for (const b of all) assert.ok(b.x >= -3 && b.right <= width + 3, `${b.words} leaves the chart: ${b.x} to ${b.right}`);
+    for (const [i, a] of all.entries()) for (const b of all.slice(i + 1)) {
+      assert.ok(Math.abs(a.y - b.y) >= 13 || a.right <= b.x || b.right <= a.x, `"${a.words}" runs into "${b.words}"`);
+    }
+  });
+}
+
+test("axis labels keep apart whatever the longest runtime is", () => {
+  for (const width of [358, 720, 976, 1192]) for (let p85 = 60; p85 <= 3000; p85 += 60) {
+    const axis = boxes(chart([quiet({ observed_p85_s: p85, observed_median_s: 50, scheduled_median_s: 50 })], fixture().meta, width)).filter((b) => b.y === 13 && /^\d+( min)?$/.test(b.words));
+    assert.ok(axis.length >= 2);
+    for (const [i, b] of axis.slice(1).entries()) assert.ok(b.x - axis[i].right >= 4, `${width} px, ${p85} s: ${axis[i].words} and ${b.words}`);
+  }
+});
+
+test("a long name breaks before \"to\", a short one stays whole", () => {
+  const { meta } = fixture();
+  const lines = (c) => narrowLines(c, meta, 358).map((l) => [l.left, l.right]);
+  assert.deepEqual(lines(cell()), [["Alpha / Main to Bravo 2A", "+2.1"], ["", "too little time"]]);
+  assert.deepEqual(lines(quiet()), [["Alpha / Main to Bravo 2A", "+0.1"]]);
+  assert.deepEqual(lines(quiet(LONG)), [["Wajashk / Algonquin College Residence", "+0.1"], ["to Queensway Carleton / Emergency", ""]]);
+  assert.deepEqual(lines(held(LONG)).map((l) => l[1]), ["+2.1", "", "arrives early and waits"]);
+});
+
+test("every adherence row has the same cells, with or without the bars", () => {
+  const stop = (o) => row({ stop_id: "a", stop_name: "ALPHA", in_main_pattern: true, ...o });
+  const html = adherenceSection(d7({ adherence: [row(), row({ band: "pm", arrivals: 3 }), stop(), stop({ in_main_pattern: false, arrivals: 4 })] }), "mid", fixture());
+  for (const tr of html.match(/<tr.*?<\/tr>/gs)) {
+    const cells = [...tr.matchAll(/<t[hd]([^>]*)>/g)].map((m) => m[1]);
+    const span = (list) => list.reduce((n, a) => n + Number(a.match(/colspan="(\d+)"/)?.[1] ?? 1), 0);
+    assert.equal(span(cells), 6, tr);
+    assert.equal(span(cells.filter((a) => !a.includes('class="bars"'))), 5, tr);
+  }
 });
 
 // --- words ---

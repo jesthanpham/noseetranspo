@@ -45,8 +45,6 @@ h2 a { font-size: 13px; font-weight: 400; margin-left: 6px; }
 h3 { font-size: 14px; font-weight: 600; margin-top: 20px; }
 .note { max-width: 88ch; margin-top: 8px; color: var(--quiet); font-size: 13px; }
 
-.narrow-only { display: none; }
-
 /* Runtime chart */
 .chart { margin-top: 6px; }
 .chart svg { display: block; width: 100%; height: auto; }
@@ -96,15 +94,19 @@ details .scroll { margin: 0; padding: 4px 12px 10px; }
 .method li { margin-top: 6px; }
 footer { margin-top: 36px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--quiet); font-size: 13px; }
 
+/* The bars only repeat the percentages. They go before the arrivals count does. */
+@media (max-width: 860px) {
+  .bars { display: none; }
+}
+
 @media (max-width: 700px) {
   main { padding: 0 16px 40px; }
   .stale { margin: 0 -16px; padding: 8px 16px; }
   .bar { gap: 8px; }
   .bar h1 { width: 100%; }
   .switch > span:not(.buttons) { display: none; }
-  .narrow-only { display: inline; }
   h2 .scope { font-size: 14px; }
-  .switch.direction { flex: 1 1 130px; min-width: 0; }
+  .switch.direction { flex: 1 0 100%; min-width: 0; }
   .switch.direction select { width: 100%; }
   .switch.band { width: 100%; }
   .switch.band .buttons { width: 100%; }
@@ -114,6 +116,8 @@ footer { margin-top: 36px; padding-top: 12px; border-top: 1px solid var(--line);
   th, td { padding: 5px 8px; }
   tbody th, thead th:first-child { min-width: 132px; white-space: normal; }
   thead th { min-width: 68px; }
+  .adherence thead th { min-width: 0; }
+  .adherence tbody th, .adherence thead th:first-child { min-width: 104px; }
   .health tr { display: grid; grid-template-columns: 1fr auto; border-bottom: 1px solid var(--line); }
   .health th, .health td { border: 0; }
   .health td:last-child { grid-column: 1 / -1; padding: 0 0 8px; }

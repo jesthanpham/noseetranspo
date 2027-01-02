@@ -80,6 +80,25 @@ export function isStale(data, now) {
   return now - new Date(generated_at) > 36 * 3600e3 || daysBefore(newest_loaded_day, now) > 2;
 }
 
+// --- is the file whole ---
+
+const META_NUMBERS = ["window_days", "lookback_days", "min_trips", "min_days", "floor_s", "hold_s", "on_time_early_s", "on_time_late_s"];
+
+/** Throws unless every field that words a sentence or decides a warning is there. */
+export function check(data) {
+  const { meta, window: w } = data;
+  for (const key of META_NUMBERS) finite(meta[key]);
+  if (typeof meta.generated_at !== "string" || Number.isNaN(Date.parse(meta.generated_at))) throw new Error("meta.generated_at is not a time");
+  day(meta.newest_loaded_day);
+  if (meta.latest_complete_day !== null) day(meta.latest_complete_day); // null before the first complete day
+  for (const flag of [meta.newest_loaded_day_complete, w.enough]) {
+    if (typeof flag !== "boolean") throw new Error(`expected true or false, got ${flag}`);
+  }
+  w.days.forEach(day);
+  if (w.enough && !w.days.length) throw new Error("window.days is empty");
+  if (data.health === undefined) throw new Error("health is missing"); // null is allowed, and means none yet
+}
+
 // --- sections ---
 
 function notEnough(data) {
@@ -111,7 +130,7 @@ export function headlineText(d, data) {
   throw new Error(`unknown headline rule ${h.rule}`);
 }
 
-const windowDates = ({ days }) => `${day(days[0])} to ${day(days.at(-1))}, ${plural(days.length, "day")}`;
+const windowDates = ({ days }) => `${day(days[0])} to ${day(days.at(-1))}, ${plural(days.length, "day")} in that range`;
 
 function sourceLine(data) {
   const weekdays = data.window.enough ? ` Weekdays ${windowDates(data.window)}.` : "";
@@ -125,23 +144,49 @@ const tooFew = (c, meta) =>
 const waits = (c) => c.runs_over && c.is_held;
 const tone = (c) => (c.too_little_time ? "over" : c.more_time_than_needed ? "under" : "");
 
-function axis(maxS) {
+function axis(maxS, plotWidth) {
   const top = maxS / 60;
-  const step = [1, 2, 5, 10, 20].find((s) => top / s <= 7) ?? 30;
+  const step = [1, 2, 5, 10, 20].find((s) => top / s <= Math.min(7, plotWidth / 70)) ?? 30;
   const end = Math.max(step, Math.ceil(top / step) * step);
   return { end, ticks: Array.from({ length: Math.round(end / step) + 1 }, (_, i) => i * step) };
 }
 
+/** Below this width the labels go above the marks instead of beside them. */
+const NARROW = 900;
+const LINE = 17;
+/** A generous guess at the width of 13px text. It only decides where lines break. */
+const textWidth = (t) => t.length * 7.3;
+const flagWords = (c) =>
+  c.too_little_time ? "too little time" : c.more_time_than_needed ? "more time than needed" : waits(c) ? "arrives early and waits" : "";
+
+/** The text above a narrow row's marks: the name at the left, the figure and its flag at the right, each on
+ *  a line where it fits beside the other. Returns [{ left, right, dim }] from top to bottom. */
+export function narrowLines(c, meta, width) {
+  const few = tooFew(c, meta);
+  const fits = (left, right) => textWidth(left) + textWidth(right) + 12 <= width;
+  const right = few ? [`${few} (${count(c.trips)} on ${plural(c.days, "day")})`] : [signedMin(c.excess_median_s), flagWords(c)].filter(Boolean);
+  const name = segmentName(c);
+  const left = fits(name, few ? "" : right[0]) ? [name] : [stopName(c.from_stop_name), `to ${stopName(c.to_stop_name)}`];
+  const lines = left.map((l) => ({ left: l, right: "", dim: Boolean(few) }));
+  let at = 0;
+  for (const words of right) {
+    while (at < lines.length && !fits(lines[at].left, words)) at++;
+    if (at === lines.length) lines.push({ left: "", right: "", dim: Boolean(few) });
+    lines[at++].right = words;
+  }
+  return lines;
+}
+
 /** One row per segment: a tick at the scheduled runtime, a dot at the observed median, a line to the 85th. */
 export function chart(cells, meta, width) {
-  const narrow = width < 700;
-  const label = narrow ? 0 : 372;
-  const right = narrow ? 6 : 262;
-  const rowH = narrow ? 40 : 29;
+  const narrow = width < NARROW;
+  const left = narrow ? 6 : 396;
+  const right = narrow ? 6 : 284;
+  const figures = width - right + 44;
   const shown = cells.filter((c) => c.meets_minimum);
-  const { end, ticks } = axis(Math.max(60, ...shown.flatMap((c) => [finite(c.scheduled_median_s), finite(c.observed_p85_s)])));
-  const left = label + 6;
+  const { end, ticks } = axis(Math.max(60, ...shown.flatMap((c) => [finite(c.scheduled_median_s), finite(c.observed_p85_s)])), width - right - left);
   const x = (s) => +(left + (s / 60 / end) * (width - right - left)).toFixed(1);
+  const grid = (top, bottom) => ticks.map((t) => `<line class="grid" x1="${x(t * 60)}" x2="${x(t * 60)}" y1="${top}" y2="${bottom}"/>`).join("");
   let y = 22;
   let body = "";
   let other = false;
@@ -151,17 +196,26 @@ export function chart(cells, meta, width) {
       body += `<text class="dim" x="0" y="${y + 17}">Other stopping patterns</text>`;
       y += 24;
     }
-    const mid = y + (narrow ? 29 : rowH / 2);
     const few = tooFew(c, meta);
     const name = esc(segmentName(c));
-    const flag = c.too_little_time ? "too little time" : c.more_time_than_needed ? "more time than needed" : waits(c) ? "arrives early and waits" : "";
-    const end = few ? `${few} (${count(c.trips)} on ${plural(c.days, "day")})` : `${signedMin(c.excess_median_s)}${flag ? ` ${flag}` : ""}`;
-    body += `<g class="${few ? "few" : tone(c)}"><title>${name}: ${few ? esc(end) :
-      `scheduled ${min(c.scheduled_median_s)} min, observed median ${min(c.observed_median_s)} min, 85th percentile ${min(c.observed_p85_s)} min, median excess ${signedMin(c.excess_median_s)} min`}</title>` +
-      `<rect x="0" y="${y}" width="${width}" height="${rowH}" fill="transparent"/>` +
-      (narrow
-        ? `<text x="0" y="${y + 14}">${name}</text><text class="${few ? "dim" : ""}" x="${width}" y="${y + (few ? 33 : 14)}" text-anchor="end" data-end>${few ? esc(end) : signedMin(c.excess_median_s)}</text>`
-        : `<text x="0" y="${mid + 4}">${name}</text><text class="${few ? "dim" : ""}" x="${width - right + 44}" y="${mid + 4}">${esc(end)}</text>`);
+    const flag = flagWords(c);
+    const figure = few ? `${few} (${count(c.trips)} on ${plural(c.days, "day")})` : `${signedMin(c.excess_median_s)}${flag ? ` ${flag}` : ""}`;
+    const title = few ? figure : `scheduled ${min(c.scheduled_median_s)} min, observed median ${min(c.observed_median_s)} min, ` +
+      `85th percentile ${min(c.observed_p85_s)} min, median excess ${signedMin(c.excess_median_s)} min${flag ? `, ${flag}` : ""}`;
+    const lines = narrow ? narrowLines(c, meta, width) : [];
+    const textH = lines.length * LINE;
+    const rowH = narrow ? textH + 24 : 29;
+    const mid = y + (narrow ? textH + 11 : rowH / 2);
+    body += `<g class="${few ? "few" : tone(c)}"><title>${name}: ${esc(title)}</title><rect x="0" y="${y}" width="${width}" height="${rowH}" fill="transparent"/>`;
+    if (narrow) {
+      body += grid(mid - 9, mid + 9) + lines.map((l, i) => {
+        const at = y + 13 + i * LINE;
+        return (l.left ? `<text x="0" y="${at}">${esc(l.left)}</text>` : "") +
+          (l.right ? `<text class="${l.dim ? "dim" : ""}" x="${width}" y="${at}" text-anchor="end">${esc(l.right)}</text>` : "");
+      }).join("");
+    } else {
+      body += `<text x="0" y="${mid + 4}">${name}</text><text class="${few ? "dim" : ""}" x="${figures}" y="${mid + 4}">${esc(figure)}</text>`;
+    }
     if (!few) {
       body += `<line class="span" x1="${x(c.observed_median_s)}" x2="${x(c.observed_p85_s)}" y1="${mid}" y2="${mid}"/>` +
         `<circle class="dot" cx="${x(c.observed_median_s)}" cy="${mid}" r="4.5"/>` +
@@ -170,19 +224,18 @@ export function chart(cells, meta, width) {
     body += "</g>";
     y += rowH;
   }
-  const grid = ticks.map((t) =>
-    `<line class="grid" x1="${x(t * 60)}" x2="${x(t * 60)}" y1="20" y2="${y}"/>` +
+  const labels = ticks.map((t) =>
     `<text class="dim" x="${x(t * 60)}" y="13" text-anchor="${narrow && t === 0 ? "start" : narrow && t === end ? "end" : "middle"}">${t}${t === end ? " min" : ""}</text>`).join("");
-  const excess = narrow ? "" : `<text class="dim" x="${width - right + 44}" y="13">Median excess, min</text>`;
-  return `<svg viewBox="0 0 ${width} ${y + 2}" role="img" aria-label="Scheduled and observed running time by segment, in minutes. The table below has the same numbers.">${grid}${excess}${body}</svg>`;
+  const top = narrow ? "" : `${grid(20, y)}<text class="dim" x="${figures}" y="13">Median excess, min</text>`;
+  return `<svg viewBox="0 0 ${width} ${y + 2}" role="img" aria-label="Scheduled and observed running time by segment, in minutes. The table below has the same numbers.">${labels}${top}${body}</svg>`;
 }
 
 const LEGEND = `<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 0v14" stroke="#1b1f23" stroke-width="2"/></svg> scheduled (median)
   &nbsp; <svg width="30" height="14" viewBox="0 0 30 14" aria-hidden="true"><path d="M5 7h25" stroke="#7b848d" stroke-width="2"/><circle cx="5" cy="7" r="4.5" fill="#1b1f23"/></svg> observed median, line to the 85th percentile`;
-const legend = (cells) => LEGEND +
+const legend = (cells, width) => LEGEND +
   (cells.some((c) => c.too_little_time) ? ` <i class="late"></i>too little time` : "") +
   (cells.some((c) => c.more_time_than_needed) ? ` <i class="early"></i>more time than needed` : "") +
-  `<span class="narrow-only">, number at right: median excess, min</span>`;
+  (width < NARROW ? `; number at right: median excess, min` : "");
 
 function runtimeTable(cells, meta) {
   let other = false;
@@ -194,7 +247,7 @@ function runtimeTable(cells, meta) {
     }
     const few = tooFew(c, meta);
     const flag = c.too_little_time ? `<span class="flag over">too little time</span>`
-      : c.more_time_than_needed ? `<span class="flag under">more time than needed<br><small>85th pct excess ${signedMin(c.excess_p85_s)}</small></span>`
+      : c.more_time_than_needed ? `<span class="flag under">more time than needed<br><small>85th pct excess ${signedMin(c.excess_p85_s)} min</small></span>`
       : waits(c) ? "arrives early and waits" : "";
     return `${out}<tr><th scope="row">${esc(segmentName(c))}</th>` +
       (few ? `<td class="few" colspan="5">${few}</td>`
@@ -219,7 +272,7 @@ export function runtimeSection(d, band, data, width) {
   if (!data.window.enough) return `${open}<p class="message">${esc(notEnough(data))}</p></section>`;
   const cells = d.cells.filter((c) => c.band === band);
   if (!cells.length) return `${open}<p class="message">No segment is scheduled in this time band.</p></section>`;
-  return `${open}<p class="key">${legend(cells)}</p><div class="chart">${chart(cells, data.meta, width)}</div>${runtimeTable(cells, data.meta)}
+  return `${open}<p class="key">${legend(cells, width)}</p><div class="chart">${chart(cells, data.meta, width)}</div>${runtimeTable(cells, data.meta)}
     <p class="note">Excess is observed minus scheduled, per trip. Lateness at the from-stop is negative when the bus arrives early.
     Observed runtime is arrival to arrival: it includes any dwell or holding at the from-stop, and from a station it includes time stopped there.
     Segments touching a trip's first or last stop are not measured. At most three segments per time band are marked "too little time".</p>
@@ -230,11 +283,11 @@ export function runtimeSection(d, band, data, width) {
 
 function mixRow(name, r, meta) {
   if (r.arrivals < meta.min_trips) {
-    return `<tr><th scope="row">${esc(name)}</th><td class="few" colspan="4">fewer than ${meta.min_trips} arrivals</td><td>${count(r.arrivals)}</td></tr>`;
+    return `<tr><th scope="row">${esc(name)}</th><td class="few" colspan="3">fewer than ${meta.min_trips} arrivals</td><td class="bars"></td><td>${count(r.arrivals)}</td></tr>`;
   }
   const share = (v) => `flex:${finite(v)} 0 0${v === 0 ? ";display:none" : ""}`;
   return `<tr><th scope="row">${esc(name)}</th><td>${pct(r.pct_early)}</td><td>${pct(r.pct_on_time)}</td><td>${pct(r.pct_late)}</td>` +
-    `<td><span class="mix" aria-hidden="true"><i class="early" style="${share(r.pct_early)}"></i><i class="ontime" style="${share(r.pct_on_time)}"></i><i class="late" style="${share(r.pct_late)}"></i></span></td>` +
+    `<td class="bars"><span class="mix" aria-hidden="true"><i class="early" style="${share(r.pct_early)}"></i><i class="ontime" style="${share(r.pct_on_time)}"></i><i class="late" style="${share(r.pct_late)}"></i></span></td>` +
     `<td>${count(r.arrivals)}</td></tr>`;
 }
 
@@ -242,17 +295,17 @@ export function adherenceSection(d, band, data) {
   const open = `<section id="adherence">${heading("Schedule adherence", d, data)}`;
   if (!data.window.enough) return `${open}<p class="message">${esc(notEnough(data))}</p></section>`;
   const { meta } = data;
-  const table = (first, rows, label) => `<div class="scroll" tabindex="0" role="region" aria-label="${label}"><table>
-    <thead><tr><th scope="col">${first}</th><th scope="col">Early, %</th><th scope="col">On time, %</th><th scope="col">Late, %</th><th scope="col"></th><th scope="col">Arrivals</th></tr></thead>
+  const table = (first, rows, label) => `<div class="scroll" tabindex="0" role="region" aria-label="${label}"><table class="adherence">
+    <thead><tr><th scope="col">${first}</th><th scope="col">Early, %</th><th scope="col">On time, %</th><th scope="col">Late, %</th><th scope="col" class="bars"></th><th scope="col">Arrivals</th></tr></thead>
     <tbody>${rows}</tbody></table></div>`;
   const byBand = Object.keys(BANDS).map((b) => {
     const r = d.adherence.find((a) => a.band === b && a.stop_id === null);
-    return r ? mixRow(BAND_BUTTONS[b], r, meta) : `<tr><th scope="row">${BAND_BUTTONS[b]}</th><td class="few" colspan="5">nothing scheduled</td></tr>`;
+    return r ? mixRow(BAND_BUTTONS[b], r, meta) : `<tr><th scope="row">${BAND_BUTTONS[b]}</th><td class="few" colspan="3">nothing scheduled</td><td class="bars"></td><td></td></tr>`;
   }).join("");
   const stops = d.adherence.filter((a) => a.band === band && a.stop_id !== null);
   let other = false;
   const byStop = stops.map((r) => {
-    const group = !r.in_main_pattern && !other ? `<tr class="group"><th colspan="6" scope="colgroup">Other stopping patterns</th></tr>` : "";
+    const group = !r.in_main_pattern && !other ? `<tr class="group"><th colspan="4" scope="colgroup">Other stopping patterns</th><td class="bars"></td><td></td></tr>` : "";
     other ||= !r.in_main_pattern;
     return group + mixRow(stopName(r.stop_name), r, meta);
   }).join("");
@@ -304,6 +357,7 @@ export function methodSection(data) {
     <li>Time bands, by scheduled time at the stop in Ottawa (for a segment, the from-stop): ${Object.keys(BANDS).map((b) => `${BAND_BUTTONS[b]} ${BAND_HOURS[b]}`).join(", ")}.
       Anything scheduled before 06:00 or past midnight is outside the bands and is not shown.</li>
     <li>A segment is two neighbouring timepoints on a trip. Trips are pooled by that pair of stops, whatever their stopping pattern. Both ends need an arrival from the same trip. A missing one is never bridged.
+      A runtime of zero or less, which can only come from two buses reporting one trip, counts as not measured.
       A segment with no trip scheduled in a band has no row there.</li>
     <li>A segment needs at least ${m.min_trips} trips from at least ${m.min_days} days to show runtimes. An adherence row needs ${m.min_trips} arrivals.</li>
     <li>Median excess is the median of each trip's own difference between observed and scheduled runtime, so it need not equal the observed median minus the scheduled median shown beside it.</li>
@@ -338,8 +392,9 @@ function switches(data, view) {
 
 /** The whole page for one view, as HTML. Throws if the data can't be shown. */
 export function page(data, view, now, width) {
+  check(data);
   const d = direction(data, view.route, view.dir);
-  if (!d || !data.window.days || typeof data.window.enough !== "boolean") throw new Error("ops.json is malformed");
+  if (!d) throw new Error("ops.json has no such direction");
   const stale = isStale(data, now)
     ? `<p class="stale" role="status">These numbers are out of date. Generated ${clock(data.meta.generated_at)}, newest day loaded ${day(data.meta.newest_loaded_day)}.</p>` : "";
   return `${stale}${switches(data, view)}

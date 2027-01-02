@@ -10,6 +10,7 @@ error while writing it is printed and reported as ops_export=failed in GITHUB_OU
 import argparse
 import json
 import os
+import threading
 import traceback
 from collections import defaultdict
 from datetime import UTC, date, datetime
@@ -65,6 +66,7 @@ OPS_QUERIES = {
     ),
 }
 BANDS = ["am", "mid", "pm", "eve"]
+OPS_TIMEOUT_S = 300  # for all the ops queries together. They normally take a few seconds.
 FALLBACK_VIEW = {"route": "7", "dir": 0, "band": "mid"}
 
 
@@ -183,9 +185,32 @@ def ops_payload(client, dataset: str, now: datetime) -> dict:
     }
 
 
+def _within(seconds: float, work):
+    """work(), or a TimeoutError once the time is up. The client's own timeout is per request, and it goes on
+    asking for as long as a query runs. The thread is a daemon, so a hung one doesn't keep the job alive."""
+    result: dict = {}
+
+    def run():
+        try:
+            result["value"] = work()
+        except Exception as error:  # noqa: BLE001 - raised again below
+            result["error"] = error
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    thread.join(seconds)
+    if thread.is_alive():
+        raise TimeoutError(f"the ops queries took more than {seconds} seconds")
+    if "error" in result:
+        raise result["error"]
+    return result["value"]
+
+
 def export_ops(client, dataset: str, out_dir: Path, now: datetime | None = None) -> Path:
     """Write ops.json whole or not at all: a half-written file would be deployed."""
-    text = json.dumps(ops_payload(client, dataset, now or datetime.now(UTC)), indent=1, allow_nan=False)
+    now = now or datetime.now(UTC)
+    payload = _within(OPS_TIMEOUT_S, lambda: ops_payload(client, dataset, now))
+    text = json.dumps(payload, indent=1, allow_nan=False)
     path = out_dir / "data" / "ops.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     partial = path.with_name("ops.json.partial")

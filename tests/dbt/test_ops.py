@@ -155,6 +155,8 @@ def runtimes():
     segment(t, "enough", (72, 73), "19:00", excess=120)
     segment(t, "twodays", (74, 75), "19:30", count=15, days=[D1, D2], excess=120)
     segment(t, "never", (76, 77), "20:00", days=[])
+    # Two buses on one trip: the next stop's earliest arrival is before, or the same second as, this one's.
+    segment(t, "twobuses", (78, 79), "20:30", excess=lambda i: (-900, -300, -299)[min(i, 2)])
     # One trip at each edge of the time bands.
     for start in BAND_STARTS:
         trip = f"at{start}"
@@ -225,6 +227,13 @@ def test_a_missing_arrival_is_not_bridged(cells):
 def test_first_and_last_stop_never_form_a_segment(runtimes, cells):
     assert not [k for k in cells if k[1] == f"s{FIRST}" or k[2] == f"s{LAST}"]
     assert not {r["stop_id"] for r in runtimes.rows("ops_runtime_daily")} & {f"s{FIRST}", f"s{LAST}"}
+
+
+def test_a_runtime_of_zero_or_less_is_not_measured(runtimes, cells):
+    observed = {i: {r["observed_s"] for r in daily(runtimes, f"twobuses{i}", 78)} for i in range(3)}
+    assert observed == {0: {None}, 1: {None}, 2: {1}}
+    c = cell(cells, (78, 79), "eve")
+    assert (c["scheduled_trips"], c["trips"]) == (30, 24)
 
 
 def test_negative_excess_is_kept(cells):
@@ -451,7 +460,9 @@ def test_headsigns_fall_back_to_the_latest_complete_day(signs):
 
 TODAY = date(2027, 2, 26)  # a Friday. 45 days before it is January 12.
 BREAK_DAY = date(2026, 12, 22)
-SAT, FAMILY_DAY, INCOMPLETE, UNRELIABLE, NO_ARRIVALS = (date(2027, 2, n) for n in (13, 15, 17, 18, 19))
+SAT, SUN, FAMILY_DAY, INCOMPLETE, UNRELIABLE, NO_ARRIVALS = (
+    date(2027, 2, n) for n in (13, 14, 15, 17, 18, 19)
+)
 
 
 def feb(*numbers):
@@ -467,7 +478,7 @@ def calendar():
     times = ["10:00:00", "10:05:00", "10:10:00", "10:15:00"]
     wh.add_schedule("20261201", services=SERVICE, trips={"t": ("ALL", times)}, directions={"t": "0"})
     days = [BREAK_DAY, date(2027, 1, 11), date(2027, 1, 12), *feb(1, 2, 3, 4, 5), *NEWEST_TEN]
-    for day in [*days, SAT, FAMILY_DAY, INCOMPLETE, UNRELIABLE, NO_ARRIVALS, TODAY]:
+    for day in [*days, SAT, SUN, FAMILY_DAY, INCOMPLETE, UNRELIABLE, NO_ARRIVALS, TODAY]:
         wh.collect(day, missed=[("12:00", 40)] if day == INCOMPLETE else [])
         if day == NO_ARRIVALS:
             continue
@@ -488,7 +499,7 @@ def test_the_window_fixture_days_fail_for_the_reason_named(calendar):
     assert (network[INCOMPLETE]["complete"], network[INCOMPLETE]["trip_counts_reliable"]) == (False, True)
     assert (network[UNRELIABLE]["complete"], network[UNRELIABLE]["trip_counts_reliable"]) == (True, False)
     assert NO_ARRIVALS not in network
-    for day in (SAT, FAMILY_DAY):
+    for day in (SAT, SUN, FAMILY_DAY):
         assert (network[day]["complete"], network[day]["trip_counts_reliable"]) == (True, True)
 
 
@@ -498,8 +509,8 @@ def test_window_is_the_newest_ten_good_weekdays(calendar):
 
 @pytest.mark.parametrize(
     "day",
-    [SAT, FAMILY_DAY, INCOMPLETE, UNRELIABLE, NO_ARRIVALS, TODAY],
-    ids=["weekend", "holiday", "incomplete", "unreliable", "no_network_daily_row", "today"],
+    [SAT, SUN, FAMILY_DAY, INCOMPLETE, UNRELIABLE, NO_ARRIVALS, TODAY],
+    ids=["saturday", "sunday", "holiday", "incomplete", "unreliable", "no_network_daily_row", "today"],
 )
 def test_day_is_left_out_of_the_window(calendar, day):
     assert day not in window(calendar)
@@ -525,7 +536,7 @@ def test_extra_days_lets_a_school_break_date_back_in(calendar):
 
 
 def test_extra_days_only_gets_past_the_excluded_list(calendar):
-    extra = [str(d) for d in (SAT, FAMILY_DAY, INCOMPLETE, UNRELIABLE, NO_ARRIVALS)]
+    extra = [str(d) for d in (SAT, SUN, FAMILY_DAY, INCOMPLETE, UNRELIABLE, NO_ARRIVALS)]
     assert window(calendar, ops_extra_days=extra) == sorted([*NEWEST_TEN[1:], FAMILY_DAY])
 
 
@@ -688,6 +699,21 @@ def test_relabelled_is_zero_when_trips_were_seen(health):
     assert health[D3]["relabelled_trips"] == 0
 
 
+def test_relabelled_counts_trips_a_bus_ran_under_another_label():
+    wh = Warehouse(today=D1 + timedelta(days=1))
+    trips = {
+        "first": ("ALL", ["08:00:00", "08:10:00", "08:20:00"]),
+        "second": ("ALL", ["08:40:00", "08:50:00", "09:00:00"]),
+    }
+    wh.add_schedule("20261201", services=SERVICE, trips=trips, blocks=dict.fromkeys(trips, "A"))
+    wh.collect(D1)
+    wh.see(D1, "first")
+    wh.drive(D1, "bus1", "first", "08:00", 20, (1, 3))
+    wh.drive(D1, "bus1", "first", "08:45", 20, (1, 3))
+    (row,) = wh.rows("ops_health_daily")
+    assert row["relabelled_trips"] == 1
+
+
 def test_relabelled_is_null_when_no_trips_were_seen(health):
     assert health[D2]["relabelled_trips"] is None
     assert health[D2]["unmatched_trip_ids"] is None
@@ -701,6 +727,43 @@ def test_timepoints_without_an_arrival(health):
 
 
 # --- tags: nothing of /ops may run in the home page's build ---
+
+
+@pytest.mark.parametrize("model", ["ops_trips_daily", "ops_runtime_daily", "ops_health_daily"])
+def test_an_incremental_run_writes_the_last_three_days_as_a_full_build_does(model):
+    """Two schedule versions, so that the run has to look up which ones its days use."""
+    days = [D1 + timedelta(days=n) for n in range(6)]
+    times = ["10:00:00", "10:05:00", "10:10:00", "10:15:00"]
+
+    def build(incremental):
+        wh = Warehouse(today=days[-1] + timedelta(days=1))
+        wh.incremental = incremental
+        wh.vars = dict(ROUTES)
+        for version, direction in (("20261201", "0"), (f"{days[4]:%Y%m%d}", "1")):
+            wh.add_schedule(
+                version, services=SERVICE, trips={"t": ("ALL", times)}, directions={"t": direction}
+            )
+        for day in days:
+            wh.collect(day, buses=50)
+            wh.see(day, "t", {2: ottawa(day, "10:05"), 3: ottawa(day, "10:11")})
+        return sorted(wh.rows(model), key=lambda r: [str(v) for v in r.values()])
+
+    full, recent = build(False), build(True)
+    assert {r["service_date"] for r in full} == set(days)
+    assert {r["service_date"] for r in recent} == set(days[-3:])
+    assert recent == [r for r in full if r["service_date"] in days[-3:]]
+    if "direction_id" in full[0]:
+        assert {r["direction_id"] for r in recent} == {0, 1}
+
+
+def test_grain_test_passes_on_healthy_days_and_finds_a_duplicate(punctual):
+    name = "assert_ops_daily_one_row_per_grain"
+    rebuild(punctual)
+    assert punctual.failures(name) == []
+    for model in ("ops_trips_daily", "ops_runtime_daily"):
+        punctual.con.execute(f"insert into analytics.{model} select * from analytics.{model} limit 1")
+    assert {r["model"] for r in punctual.failures(name)} == {"ops_trips_daily", "ops_runtime_daily"}
+    rebuild(punctual)
 
 
 def test_ops_models_are_tagged_by_folder():
