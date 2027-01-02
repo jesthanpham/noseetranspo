@@ -122,6 +122,7 @@ function sourceLine(data) {
 /** Why a cell has no numbers, or null if it has them. */
 const tooFew = (c, meta) =>
   c.meets_minimum ? null : c.trips < meta.min_trips ? `fewer than ${meta.min_trips} trips` : `fewer than ${meta.min_days} days`;
+const waits = (c) => c.runs_over && c.is_held;
 const tone = (c) => (c.too_little_time ? "over" : c.more_time_than_needed ? "under" : "");
 
 function axis(maxS) {
@@ -153,7 +154,7 @@ export function chart(cells, meta, width) {
     const mid = y + (narrow ? 29 : rowH / 2);
     const few = tooFew(c, meta);
     const name = esc(segmentName(c));
-    const flag = c.too_little_time ? "too little time" : c.more_time_than_needed ? "more time than needed" : "";
+    const flag = c.too_little_time ? "too little time" : c.more_time_than_needed ? "more time than needed" : waits(c) ? "arrives early and waits" : "";
     const end = few ? `${few} (${count(c.trips)} on ${plural(c.days, "day")})` : `${signedMin(c.excess_median_s)}${flag ? ` ${flag}` : ""}`;
     body += `<g class="${few ? "few" : tone(c)}"><title>${name}: ${few ? esc(end) :
       `scheduled ${min(c.scheduled_median_s)} min, observed median ${min(c.observed_median_s)} min, 85th percentile ${min(c.observed_p85_s)} min, median excess ${signedMin(c.excess_median_s)} min`}</title>` +
@@ -193,18 +194,18 @@ function runtimeTable(cells, meta) {
     }
     const few = tooFew(c, meta);
     const flag = c.too_little_time ? `<span class="flag over">too little time</span>`
-      : c.more_time_than_needed ? `<span class="flag under">more time than needed</span>`
-      : c.runs_over && c.is_held ? "arrives early and waits" : "";
+      : c.more_time_than_needed ? `<span class="flag under">more time than needed<br><small>85th pct excess ${signedMin(c.excess_p85_s)}</small></span>`
+      : waits(c) ? "arrives early and waits" : "";
     return `${out}<tr><th scope="row">${esc(segmentName(c))}</th>` +
       (few ? `<td class="few" colspan="5">${few}</td>`
         : `<td>${min(c.scheduled_median_s)}</td><td>${min(c.observed_median_s)}</td><td>${min(c.observed_p85_s)}</td>` +
           `<td>${signedMin(c.excess_median_s)}</td><td>${signedMin(c.from_lateness_median_s)}</td>`) +
-      `<td>${count(c.trips)}</td><td>${count(c.days)}</td><td class="left">${flag}</td></tr>`;
+      `<td>${count(c.trips)} of ${count(c.scheduled_trips)}</td><td>${count(c.days)}</td><td class="left">${flag}</td></tr>`;
   }).join("");
   return `<div class="scroll" tabindex="0" role="region" aria-label="Running time by segment, table"><table>
     <thead><tr><th scope="col">Segment</th><th scope="col">Scheduled, median, min</th><th scope="col">Observed, median, min</th>
     <th scope="col">Observed, 85th pct, min</th><th scope="col">Excess, median, min</th>
-    <th scope="col">Lateness at from-stop, median, min</th><th scope="col">Trips</th><th scope="col">Days</th><th scope="col"></th></tr></thead>
+    <th scope="col">Lateness at from-stop, median, min</th><th scope="col">Trips measured, of scheduled</th><th scope="col">Days</th><th scope="col"></th></tr></thead>
     <tbody>${rows}</tbody></table></div>`;
 }
 
@@ -221,9 +222,10 @@ export function runtimeSection(d, band, data, width) {
   return `${open}<p class="key">${legend(cells)}</p><div class="chart">${chart(cells, data.meta, width)}</div>${runtimeTable(cells, data.meta)}
     <p class="note">Excess is observed minus scheduled, per trip. Lateness at the from-stop is negative when the bus arrives early.
     Observed runtime is arrival to arrival: it includes any dwell or holding at the from-stop, and from a station it includes time stopped there.
-    Segments touching a trip's first or last stop are not measured.</p>
+    Segments touching a trip's first or last stop are not measured. At most three segments per time band are marked "too little time".</p>
     <p class="note">For reference: Ottawa's Auditor General says OC Transpo's scheduled run time for a whole trip is an estimate baselined at the 85th percentile
-    (<a href="${AUDIT}">Audit of Bus Service Planning and Scheduling, 2026, finding 1.1, PDF</a>).</p></section>`;
+    (<a href="${AUDIT}">Audit of Bus Service Planning and Scheduling, 2026, finding 1.1, PDF</a>).
+    The marks on this page use each trip's excess instead.</p></section>`;
 }
 
 function mixRow(name, r, meta) {
@@ -255,7 +257,8 @@ export function adherenceSection(d, band, data) {
     return group + mixRow(stopName(r.stop_name), r, meta);
   }).join("");
   return `${open}<p class="note">Timepoint arrivals, each trip's first and last stop left out. Not OC Transpo's published punctuality figure.
-    On time is ${-meta.on_time_early_s / 60} minute early to ${meta.on_time_late_s / 60} minutes late.</p>
+    On time is ${-meta.on_time_early_s / 60} minute early to ${meta.on_time_late_s / 60} minutes late.
+    These are arrivals, not departures: a bus that arrives early and waits for its time counts as early.</p>
     <p class="key"><i class="early"></i>early <i class="ontime"></i>on time <i class="late"></i>late</p>
     ${table("Time band", byBand, "Schedule adherence by time band")}
     <h3>By timepoint, ${BANDS[band]}</h3>
@@ -277,7 +280,7 @@ export function healthSection(data, now) {
   const known = (n) => (n === null ? "not counted" : count(n));
   const of = (n, total) => (n === null || total === null ? "not counted" : `${count(n)} of ${count(total)}`);
   const rows = [
-    ["Good polls", of(h.good_polls, h.expected_polls), "Vehicle feed, one poll expected a minute. Good means fresh and not nearly empty. This is not the number of polls received."],
+    ["Good polls", of(h.good_polls, h.expected_polls), `Vehicle feed, one poll expected a minute. Good means fresh${h.low_polls === null ? ". Vehicles were not counted in every poll that day, so a nearly empty one could pass" : " and not nearly empty"}. This is not the number of polls received.`],
     ["Collector gaps", plural(h.gap_minutes, "minute"), "Minutes without a good poll."],
     ["Stale polls", known(h.stale_polls), "Vehicle feed only. The feed's own timestamp was over 3 minutes old, missing or unreadable."],
     ["Low polls", known(h.low_polls), "Vehicle feed only. Fresh, but with under a quarter as many vehicles as trips scheduled out at that minute, when at least 5 were due. Needs a vehicle count for every poll. Days loaded before that was kept are not counted."],
@@ -296,7 +299,8 @@ export function methodSection(data) {
   const excluded = data.excluded.map((e) => `${day(e.from_date)}${e.to_date === e.from_date ? "" : ` to ${day(e.to_date)}`} (${esc(e.reason)})`).join("; ");
   return `<section class="method" id="method"><h2>Method notes</h2><ul>
     <li>Days: the ${m.window_days} most recent qualifying weekdays within ${m.lookback_days} days, and none of these numbers with fewer than ${m.min_days}. A day qualifies if collection was complete
-      (at most 30 minutes missed, and no gap over 10 minutes between 07:00 and 09:00 or 15:00 and 18:00), at least 80% of its arrivals and trips matched the schedule, gaps hid at most 10% of trips, and it is not an excluded date. Weekends are never mixed in.</li>
+      (at most 30 minutes missed, and no gap over 10 minutes between 07:00 and 09:00 or 15:00 and 18:00), at least 80% of its arrivals and trips matched the schedule, gaps hid at most 10% of trips, and it is not an excluded date. Weekends are never mixed in.
+      Qualified now: ${data.window.days.map(day).join(", ") || "none"}.</li>
     <li>Time bands, by scheduled time at the stop in Ottawa (for a segment, the from-stop): ${Object.keys(BANDS).map((b) => `${BAND_BUTTONS[b]} ${BAND_HOURS[b]}`).join(", ")}.
       Anything scheduled before 06:00 or past midnight is outside the bands and is not shown.</li>
     <li>A segment is two neighbouring timepoints on a trip. Trips are pooled by that pair of stops, whatever their stopping pattern. Both ends need an arrival from the same trip. A missing one is never bridged.
@@ -305,7 +309,11 @@ export function methodSection(data) {
     <li>Median excess is the median of each trip's own difference between observed and scheduled runtime, so it need not equal the observed median minus the scheduled median shown beside it.</li>
     <li>"Too little time" marks up to three segments per direction and band with the largest median excess, each at least ${floor}.
       "More time than needed" marks segments where the 85th percentile of per-trip excess is ${floor} under schedule or better, so even slow trips beat it by that much.</li>
-    <li>Where the median bus reaches the from-stop more than ${-m.hold_s} seconds early, the segment is never marked as too little time and never makes the headline. Those buses are early and waiting, so the long runtime is holding.</li>
+    <li>Where the median bus reaches the from-stop more than ${-m.hold_s} seconds early, the segment is never marked as too little time and never makes the headline. Those buses are early and waiting, so the long runtime is holding.
+      This looks at the median bus only. Where fewer than half the buses wait, their waiting is still in the runtimes, mostly in the 85th percentile.</li>
+    <li>If the timetable changed between two of the days, trips from both are pooled. Each trip's excess is against its own timetable. The scheduled median is over all of them.</li>
+    <li>If two buses reported the same trip, the earliest arrival at each stop counts, so a runtime on that trip can start with one bus and end with the other.</li>
+    <li>Without a route in the address, the page opens on the route, direction and time band with the largest median excess measured.</li>
     <li>Not measured: each trip's first and last stop, and so any segment touching them. Buses wait at the first stop before leaving, and the feed often drops a bus just before the last one, more often when it runs late.</li>
     <li>Accuracy: arrivals are interpolated between GPS positions that are usually a minute apart. An arrival is usually good to within about a minute, and a runtime, which uses two, to within about two.
       Where positions were up to 3 minutes apart the error can approach 3 minutes. Medians over many trips are steadier than single trips, and the 85th percentile includes some of this noise.</li>

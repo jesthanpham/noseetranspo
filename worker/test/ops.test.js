@@ -11,7 +11,7 @@ const WIDTH = 1192;
 
 const cell = (o = {}) => ({
   stop_id: "a", to_stop_id: "b", from_stop_name: "ALPHA / MAIN", to_stop_name: "BRAVO 2A", band: "mid",
-  row_order: 1001, in_main_pattern: true, trips: 41, days: 4, first_date: "2027-03-02", last_date: "2027-03-08",
+  row_order: 1001, in_main_pattern: true, scheduled_trips: 44, trips: 41, days: 4, first_date: "2027-03-02", last_date: "2027-03-08",
   scheduled_median_s: 300, observed_median_s: 444, observed_p85_s: 510, excess_median_s: 126, excess_p85_s: 200,
   from_lateness_median_s: 30, meets_minimum: true, is_held: false, runs_over: true, too_little_time: true,
   more_time_than_needed: false, ...o,
@@ -71,7 +71,7 @@ test("rule 3: no cell meets the minimum, and the table still lists the cells wit
   const d = d7({ headline: { rule: "not_enough" }, cells: [few()] });
   assert.equal(headlineText(d, fixture()), "Not enough weekday data yet for route 7 to North End / Harbour.");
   const html = text(runtimeSection(d, "mid", fixture(), WIDTH));
-  assert.match(html, /Alpha \/ Main to Bravo 2A fewer than 30 trips 12 2/);
+  assert.match(html, /Alpha \/ Main to Bravo 2A fewer than 30 trips 12 of 44 2/);
 });
 
 // --- view ---
@@ -96,8 +96,8 @@ test("a bad or missing band gives that direction's headline band, or midday", ()
 
 test("a cell under its minimum shows its counts, no numbers and no mark", () => {
   const html = runtimeSection(d7({ cells: [cell(), few(), few({ trips: 35 })] }), "mid", fixture(), WIDTH);
-  assert.match(text(html), /fewer than 30 trips 12 2/);
-  assert.match(text(html), /fewer than 3 days 35 2/);
+  assert.match(text(html), /fewer than 30 trips 12 of 44 2/);
+  assert.match(text(html), /fewer than 3 days 35 of 44 2/);
   const svg = chart([few()], fixture().meta, WIDTH);
   assert.doesNotMatch(svg, /class="dot"/);
   assert.match(svg, /fewer than 30 trips \(12 on 2 days\)/);
@@ -110,7 +110,8 @@ test("highlights carry words, and a held cell is explained and not highlighted",
   );
   assert.equal(html.match(/flag over/g).length, 1);
   assert.equal(html.match(/flag under/g).length, 1);
-  assert.match(text(html), /\+2\.1 −1\.6 41 4 arrives early and waits/);
+  assert.match(html, /<text[^>]*>\+2\.1 arrives early and waits<\/text>/); // the chart says it too
+  assert.match(text(html), /\+2\.1 −1\.6 41 of 44 4 arrives early and waits/);
 });
 
 test("other stopping patterns come under their own subheading, once", () => {
@@ -172,6 +173,8 @@ test("health shows a real 0 as 0 and an unknown as not counted", () => {
   const html = text(healthSection(fixture({ health: { low_polls: null, relabelled_trips: null, unmatched_trip_ids: null, live_trip_ids: null } }), NOW));
   assert.match(html, /Stale polls 0 /);
   assert.match(html, /Low polls not counted/);
+  assert.match(html, /so a nearly empty one could pass/); // good polls can't claim more than was checked
+  assert.match(text(healthSection(fixture(), NOW)), /Good means fresh and not nearly empty/);
   assert.match(html, /another trip's label not counted/);
   assert.match(html, /not in the schedule not counted/);
   assert.match(text(healthSection({ ...fixture(), health: null }, NOW)), /No data health figures for a complete day yet/);
