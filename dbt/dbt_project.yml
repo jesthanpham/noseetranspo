@@ -20,6 +20,36 @@ vars:
   bq_region: us
   usd_per_tib: 6.25
 
+  # --- /ops (models/ops) ---
+  # Quoted, because they are route numbers as printed on the bus.
+  ops_routes: ["6", "7", "11", "88"]
+  # The weekday window: at most this many days, from this many days back. With fewer than ops_min_days
+  # days the page shows no runtimes.
+  ops_window_days: 10
+  ops_lookback_days: 45
+  # A runtime cell needs this many trips on this many days. An adherence row needs the trips only.
+  ops_min_trips: 30
+  ops_min_days: 3
+  # Smallest excess, in seconds, that is called too little (or, negative, too much) scheduled time.
+  ops_floor_s: 60
+  # A bus whose median arrival at the start of a segment is earlier than this is waiting, not losing time.
+  ops_hold_s: -60
+  # Days no timetable is set from. Both ends count. The only copy of this list: the page prints it from here.
+  # Holidays: the nine under Ontario's Employment Standards Act, plus Civic Holiday. Breaks: the Ottawa-Carleton
+  # District School Board's 2026-2027 calendar. Its 2027-2028 calendar wasn't out on 2027-01-02, so the last
+  # entry is a guess to check. The list ends with 2027 and needs new dates before then.
+  ops_excluded_days:
+    - {from: "2026-12-21", to: "2027-01-01", reason: "School winter break, Christmas Day, Boxing Day and New Year's Day"}
+    - {from: "2027-02-15", to: "2027-02-15", reason: "Family Day"}
+    - {from: "2027-03-15", to: "2027-03-19", reason: "March break"}
+    - {from: "2027-03-26", to: "2027-03-26", reason: "Good Friday"}
+    - {from: "2027-05-24", to: "2027-05-24", reason: "Victoria Day"}
+    - {from: "2027-07-01", to: "2027-07-01", reason: "Canada Day"}
+    - {from: "2027-08-02", to: "2027-08-02", reason: "Civic Holiday"}
+    - {from: "2027-09-06", to: "2027-09-06", reason: "Labour Day"}
+    - {from: "2027-10-11", to: "2027-10-11", reason: "Thanksgiving"}
+    - {from: "2027-12-20", to: "2027-12-31", reason: "School winter break (provisional), Christmas Day and Boxing Day"}
+
 models:
   transit:
     staging:
@@ -28,3 +58,7 @@ models:
       +materialized: table
     marts:
       +materialized: table
+    # Everything behind /ops. daily.yml builds this tag in its own step, after the home page's models.
+    ops:
+      +materialized: table
+      +tags: ops

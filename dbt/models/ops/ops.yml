@@ -1,0 +1,47 @@
+version: 2
+
+# Every test here is tagged ops, like the models (dbt_project.yml), so none of them can run in the part of
+# the daily build that the home page depends on.
+models:
+  - name: ops_weekday_window
+    columns:
+      - name: service_date
+        data_tests: &key
+          - unique:
+              config: {tags: [ops]}
+          - not_null:
+              config: {tags: [ops]}
+  - name: ops_trips_daily
+    columns:
+      - name: direction_id
+        data_tests:
+          - accepted_values:
+              arguments: {values: [0, 1], quote: false}
+              config: {tags: [ops]}
+          - not_null:
+              config: {tags: [ops]}
+  - name: ops_runtime_daily
+    description: One row per scheduled timepoint of each trip on the /ops routes, first and last stops left out.
+    columns:
+      - name: service_date
+        data_tests: &filled
+          - not_null:
+              config: {tags: [ops]}
+  - name: ops_stop_names
+    columns:
+      - name: stop_id
+        data_tests: *key
+  - name: ops_runtime_cells
+    description: Scheduled and observed running time per segment and time band over the weekday window.
+    columns:
+      - name: meets_minimum
+        data_tests: *filled
+  - name: ops_health_daily
+    description: What the feed was missing each day, network-wide. Null means it was not counted.
+    columns:
+      - name: service_date
+        data_tests: *key
+  - name: ops_meta
+    columns:
+      - name: routes
+        data_tests: *key
