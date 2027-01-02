@@ -34,7 +34,8 @@ main > .message:only-child, noscript .message { padding: 48px 24px; }
 .buttons button[aria-pressed="true"]:focus-visible { outline-color: #fff; }
 select { max-width: 100%; padding: 5px 8px; border: 1px solid #aab1b8; border-radius: 4px; background: #fff; }
 
-.headline { max-width: 68ch; margin: 18px 0 6px; font-size: 20px; line-height: 1.35; font-weight: 600; text-wrap: pretty; }
+.headline { max-width: 62ch; margin: 18px 0 4px; font-size: 22px; line-height: 1.35; font-weight: 600; text-wrap: pretty; }
+.figures { margin-bottom: 8px; color: var(--quiet); font-size: 14px; }
 .source { color: var(--quiet); font-size: 13px; }
 
 section { margin-top: 36px; }
@@ -59,6 +60,10 @@ h3 { font-size: 14px; font-weight: 600; margin-top: 20px; }
 .chart .under .span { stroke: var(--under); }
 .chart .under .dot { fill: var(--under); }
 
+.more { margin-top: 14px; padding: 4px 10px; border: 1px solid #aab1b8; border-radius: 4px; background: #fff; font-size: 13px; cursor: pointer; }
+.more:hover { background: var(--soft); }
+.more[aria-pressed="true"] { background: var(--ink); color: #fff; }
+
 /* Tables scroll inside their own box */
 .scroll { overflow-x: auto; margin-top: 12px; }
 table { border-collapse: collapse; width: 100%; font-size: 14px; }
@@ -70,6 +75,8 @@ tbody th { font-weight: 400; }
 tr.group th { padding-top: 14px; font-weight: 600; text-align: left; font-size: 13px; }
 td.few { text-align: left; color: var(--quiet); }
 td.left { text-align: left; }
+.runtimes td.few, .runtimes tbody th { white-space: normal; }
+.under-name { margin-top: 2px; font-size: 13px; }
 .flag { display: inline-block; padding-left: 8px; border-left: 4px solid; }
 .flag.over { border-color: var(--over); }
 .flag.under { border-color: var(--under); }
@@ -111,12 +118,17 @@ footer { margin-top: 36px; padding-top: 12px; border-top: 1px solid var(--line);
   .switch.band { width: 100%; }
   .switch.band .buttons { width: 100%; }
   .switch.band button { flex: 1 1 auto; padding: 5px 6px; }
-  .headline { margin-top: 12px; font-size: 17px; }
+  .headline { margin-top: 12px; font-size: 18px; }
   section.first { margin-top: 16px; }
   th, td { padding: 5px 8px; }
   tbody th, thead th:first-child { min-width: 132px; white-space: normal; }
   thead th { min-width: 68px; }
   .adherence thead th { min-width: 0; }
+  .runtimes th, .runtimes td { padding: 5px 4px; }
+  .runtimes th:first-child { padding-left: 0; }
+  .runtimes th:last-child, .runtimes td:last-child { padding-right: 0; }
+  .runtimes thead th { min-width: 0; font-size: 12px; }
+  .runtimes tbody th, .runtimes thead th:first-child { min-width: 92px; }
   .adherence tbody th, .adherence thead th:first-child { min-width: 104px; }
   .health tr { display: grid; grid-template-columns: 1fr auto; border-bottom: 1px solid var(--line); }
   .health th, .health td { border: 0; }

@@ -35,6 +35,9 @@ export function day(iso) {
   return `${d} ${month} ${y}`;
 }
 
+/** Two dates as a range. The first one's year goes when it is the same: "18 Dec to 23 Dec 2026". */
+const dates = (from, to) => `${from.slice(0, 4) === to.slice(0, 4) ? day(from).slice(0, -5) : day(from)} to ${day(to)}`;
+
 const weekday = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-CA", { weekday: "long", timeZone: "UTC" });
 
 const clock = (iso) => {
@@ -101,32 +104,48 @@ export function check(data) {
 
 // --- sections ---
 
-function notEnough(data) {
+const NOT_YET = "Not enough weekdays yet.";
+
+function qualified(data) {
   const { days } = data.window;
   const have = days.length ? `Qualified so far: ${days.map(day).join(", ")}.` : "None has qualified so far.";
-  return `Not enough weekdays yet. This needs ${plural(data.meta.min_days, "weekday")}, without holidays, school breaks or incomplete days. ${have}`;
+  return `This needs ${plural(data.meta.min_days, "weekday")}, without holidays, school breaks or incomplete days. ${have}`;
 }
+const notEnough = (data) => `${NOT_YET} ${qualified(data)}`;
 
-export function headlineText(d, data) {
-  if (!data.window.enough) return notEnough(data);
+/** The headline: one plain sentence, and the figures behind it for the smaller line below. */
+export function headline(d, data) {
+  const { meta } = data;
+  if (!data.window.enough) return { sentence: NOT_YET, figures: qualified(data) };
   const h = d.headline;
   const route = `Route ${d.route} ${towards(d)}`;
   if (h.rule === "segment") {
     const c = h.cell;
-    return `${route}, weekdays ${BANDS[c.band]}, ${segmentName(c)}: median scheduled ${min(c.scheduled_median_s)} min, ` +
-      `observed median ${min(c.observed_median_s)} min, 85th percentile ${min(c.observed_p85_s)} min, ` +
-      `median excess ${min(c.excess_median_s)} min (n=${plural(c.trips, "trip")} on ${plural(c.days, "day")}, ` +
-      `${day(c.first_date)} to ${day(c.last_date)}).`;
+    return {
+      sentence: `${route}, ${BANDS[c.band]}, runs ${min(c.excess_median_s)} min over schedule between ${stopName(c.from_stop_name)} and ${stopName(c.to_stop_name)}.`,
+      figures: `Median scheduled ${min(c.scheduled_median_s)} min · observed median ${min(c.observed_median_s)} · 85th percentile ${min(c.observed_p85_s)} · ` +
+        `median excess ${min(c.excess_median_s)} · n=${plural(c.trips, "trip")} on ${plural(c.days, "weekday")}, ${dates(c.first_date, c.last_date)}`,
+    };
   }
   if (h.rule === "none_over") {
-    const dates = `${day(h.first_date)} to ${day(h.last_date)}`;
+    const cells = plural(h.cells, "segment and band cell");
+    const when = `weekdays, ${dates(h.first_date, h.last_date)}`;
     return h.over_but_held
-      ? `${route}, weekdays: no measured segment needs more time. ${h.over_but_held} of ${plural(h.cells, "segment and band cell")} ` +
-        `${h.over_but_held === 1 ? "runs" : "run"} a minute or more long, but only where the median bus arrives early and waits (${dates}).`
-      : `${route}, weekdays: no measured segment runs a median of a minute or more over its scheduled time ` +
-        `(${plural(h.cells, "segment and band cell")} measured, ${dates}).`;
+      ? {
+        sentence: `${route}: no measured segment needs more time; it runs a median of a minute or more over its scheduled runtime only where the median bus arrives early and waits.`,
+        figures: `${count(h.over_but_held)} of ${cells} ${h.over_but_held === 1 ? "runs" : "run"} a minute or more over · ${when}`,
+      }
+      : {
+        sentence: `${route}: no measured segment runs a median of a minute or more over its scheduled runtime.`,
+        figures: `${cells} measured · ${when}`,
+      };
   }
-  if (h.rule === "not_enough") return `Not enough weekday data yet for route ${d.route} ${towards(d)}.`;
+  if (h.rule === "not_enough") {
+    return {
+      sentence: `Not enough weekday data yet for route ${d.route} ${towards(d)}.`,
+      figures: `A segment needs at least ${plural(meta.min_trips, "trip")} on ${plural(meta.min_days, "weekday")}.`,
+    };
+  }
   throw new Error(`unknown headline rule ${h.rule}`);
 }
 
@@ -141,6 +160,7 @@ function sourceLine(data) {
 /** Why a cell has no numbers, or null if it has them. */
 const tooFew = (c, meta) =>
   c.meets_minimum ? null : c.trips < meta.min_trips ? `fewer than ${meta.min_trips} trips` : `fewer than ${meta.min_days} days`;
+const counts = (c) => `${count(c.trips)} on ${plural(c.days, "day")}`;
 const waits = (c) => c.runs_over && c.is_held;
 const tone = (c) => (c.too_little_time ? "over" : c.more_time_than_needed ? "under" : "");
 
@@ -164,7 +184,7 @@ const flagWords = (c) =>
 export function narrowLines(c, meta, width) {
   const few = tooFew(c, meta);
   const fits = (left, right) => textWidth(left) + textWidth(right) + 12 <= width;
-  const right = few ? [`${few} (${count(c.trips)} on ${plural(c.days, "day")})`] : [signedMin(c.excess_median_s), flagWords(c)].filter(Boolean);
+  const right = few ? [`${few} (${counts(c)})`] : [signedMin(c.excess_median_s), flagWords(c)].filter(Boolean);
   const name = segmentName(c);
   const left = fits(name, few ? "" : right[0]) ? [name] : [stopName(c.from_stop_name), `to ${stopName(c.to_stop_name)}`];
   const lines = left.map((l) => ({ left: l, right: "", dim: Boolean(few) }));
@@ -199,7 +219,7 @@ export function chart(cells, meta, width) {
     const few = tooFew(c, meta);
     const name = esc(segmentName(c));
     const flag = flagWords(c);
-    const figure = few ? `${few} (${count(c.trips)} on ${plural(c.days, "day")})` : `${signedMin(c.excess_median_s)}${flag ? ` ${flag}` : ""}`;
+    const figure = few ? `${few} (${counts(c)})` : `${signedMin(c.excess_median_s)}${flag ? ` ${flag}` : ""}`;
     const title = few ? figure : `scheduled ${min(c.scheduled_median_s)} min, observed median ${min(c.observed_median_s)} min, ` +
       `85th percentile ${min(c.observed_p85_s)} min, median excess ${signedMin(c.excess_median_s)} min${flag ? `, ${flag}` : ""}`;
     const lines = narrow ? narrowLines(c, meta, width) : [];
@@ -237,28 +257,33 @@ const legend = (cells, width) => LEGEND +
   (cells.some((c) => c.more_time_than_needed) ? ` <i class="early"></i>more time than needed` : "") +
   (width < NARROW ? `; number at right: median excess, min` : "");
 
-function runtimeTable(cells, meta) {
+/** Below the same width as the chart, the flag goes under the segment's name. The default columns then fit. */
+function runtimeTable(cells, meta, width, more) {
+  const narrow = width < NARROW;
+  const extra = (html) => (more ? html : "");
+  const columns = 5 + (narrow ? 0 : 1) + (more ? 3 : 0);
   let other = false;
   const rows = cells.map((c) => {
     let out = "";
     if (!c.in_main_pattern && !other) {
       other = true;
-      out = `<tr class="group"><th colspan="9" scope="colgroup">Other stopping patterns</th></tr>`;
+      out = `<tr class="group"><th colspan="${columns}" scope="colgroup">Other stopping patterns</th></tr>`;
     }
     const few = tooFew(c, meta);
     const flag = c.too_little_time ? `<span class="flag over">too little time</span>`
-      : c.more_time_than_needed ? `<span class="flag under">more time than needed<br><small>85th pct excess ${signedMin(c.excess_p85_s)} min</small></span>`
+      : c.more_time_than_needed ? `<span class="flag under">more time than needed${extra(`<br><small>85th pct excess ${signedMin(c.excess_p85_s)} min</small>`)}</span>`
       : waits(c) ? "arrives early and waits" : "";
-    return `${out}<tr><th scope="row">${esc(segmentName(c))}</th>` +
-      (few ? `<td class="few" colspan="5">${few}</td>`
-        : `<td>${min(c.scheduled_median_s)}</td><td>${min(c.observed_median_s)}</td><td>${min(c.observed_p85_s)}</td>` +
-          `<td>${signedMin(c.excess_median_s)}</td><td>${signedMin(c.from_lateness_median_s)}</td>`) +
-      `<td>${count(c.trips)} of ${count(c.scheduled_trips)}</td><td>${count(c.days)}</td><td class="left">${flag}</td></tr>`;
+    return `${out}<tr><th scope="row">${esc(segmentName(c))}${narrow && flag ? `<div class="under-name">${flag}</div>` : ""}</th>` +
+      (few ? `<td class="few" colspan="${more ? 5 : 3}">${few} (${counts(c)})</td>`
+        : `<td>${min(c.scheduled_median_s)}</td><td>${min(c.observed_median_s)}</td>${extra(`<td>${min(c.observed_p85_s)}</td>`)}` +
+          `<td>${signedMin(c.excess_median_s)}</td>${extra(`<td>${signedMin(c.from_lateness_median_s)}</td>`)}`) +
+      `<td>${count(c.trips)} of ${count(c.scheduled_trips)}</td>${extra(`<td>${count(c.days)}</td>`)}${narrow ? "" : `<td class="left">${flag}</td>`}</tr>`;
   }).join("");
-  return `<div class="scroll" tabindex="0" role="region" aria-label="Running time by segment, table"><table>
-    <thead><tr><th scope="col">Segment</th><th scope="col">Scheduled, median, min</th><th scope="col">Observed, median, min</th>
-    <th scope="col">Observed, 85th pct, min</th><th scope="col">Excess, median, min</th>
-    <th scope="col">Lateness at from-stop, median, min</th><th scope="col">Trips measured, of scheduled</th><th scope="col">Days</th><th scope="col"></th></tr></thead>
+  const head = (words) => `<th scope="col">${words}</th>`;
+  return `<button type="button" class="more" data-more aria-pressed="${more}">More columns</button>
+    <div class="scroll" tabindex="0" role="region" aria-label="Running time by segment, table"><table class="runtimes">
+    <thead><tr>${head("Segment")}${head("Scheduled, median, min")}${head("Observed, median, min")}${extra(head("Observed, 85th pct, min"))}${head("Excess, median, min")}${
+      extra(head("Lateness at from-stop, median, min"))}${head("Trips measured, of scheduled")}${extra(head("Days"))}${narrow ? "" : head("")}</tr></thead>
     <tbody>${rows}</tbody></table></div>`;
 }
 
@@ -267,18 +292,13 @@ const heading = (title, d, data, band) =>
   `<h2>${title} <span class="scope">route ${esc(d.route)} ${esc(towards(d))}${band ? `, ${BANDS[band]}` : ""}` +
   `${data.window.enough ? `, weekdays ${windowDates(data.window)}` : ""}</span> ${HOW}</h2>`;
 
-export function runtimeSection(d, band, data, width) {
+export function runtimeSection(d, band, data, width, more = false) {
   const open = `<section class="first" id="runtime">${heading("Running time by segment", d, data, band)}`;
   if (!data.window.enough) return `${open}<p class="message">${esc(notEnough(data))}</p></section>`;
   const cells = d.cells.filter((c) => c.band === band);
   if (!cells.length) return `${open}<p class="message">No segment is scheduled in this time band.</p></section>`;
-  return `${open}<p class="key">${legend(cells, width)}</p><div class="chart">${chart(cells, data.meta, width)}</div>${runtimeTable(cells, data.meta)}
-    <p class="note">Excess is observed minus scheduled, per trip. Lateness at the from-stop is negative when the bus arrives early.
-    Observed runtime is arrival to arrival: it includes any dwell or holding at the from-stop, and from a station it includes time stopped there.
-    Segments touching a trip's first or last stop are not measured. At most three segments per time band are marked "too little time".</p>
-    <p class="note">For reference: Ottawa's Auditor General says OC Transpo's scheduled run time for a whole trip is an estimate baselined at the 85th percentile
-    (<a href="${AUDIT}">Audit of Bus Service Planning and Scheduling, 2026, finding 1.1, PDF</a>).
-    The marks on this page use each trip's excess instead.</p></section>`;
+  return `${open}<p class="key">${legend(cells, width)}</p><div class="chart">${chart(cells, data.meta, width)}</div>${runtimeTable(cells, data.meta, width, more)}
+    <p class="note">Excess is observed minus scheduled, per trip.</p></section>`;
 }
 
 function mixRow(name, r, meta) {
@@ -360,9 +380,13 @@ export function methodSection(data) {
       A runtime of zero or less, which can only come from two buses reporting one trip, counts as not measured.
       A segment with no trip scheduled in a band has no row there.</li>
     <li>A segment needs at least ${m.min_trips} trips from at least ${m.min_days} days to show runtimes. An adherence row needs ${m.min_trips} arrivals.</li>
-    <li>Median excess is the median of each trip's own difference between observed and scheduled runtime, so it need not equal the observed median minus the scheduled median shown beside it.</li>
+    <li>Lateness at the from-stop is negative when the bus arrives early.</li>
+    <li>Observed runtime is arrival to arrival: it includes any dwell or holding at the from-stop, and from a station it includes time stopped there.</li>
+    <li>Median excess is the median of each trip's own difference between observed and scheduled runtime, so it need not equal the observed median minus the scheduled median shown with it.</li>
     <li>"Too little time" marks up to three segments per direction and band with the largest median excess, each at least ${floor}.
       "More time than needed" marks segments where the 85th percentile of per-trip excess is ${floor} under schedule or better, so even slow trips beat it by that much.</li>
+    <li>For reference: Ottawa's Auditor General says OC Transpo's scheduled run time for a whole trip is an estimate baselined at the 85th percentile
+      (<a href="${AUDIT}">Audit of Bus Service Planning and Scheduling, 2026, finding 1.1, PDF</a>). The marks on this page use each trip's excess instead.</li>
     <li>Where the median bus reaches the from-stop more than ${-m.hold_s} seconds early, the segment is never marked as too little time and never makes the headline. Those buses are early and waiting, so the long runtime is holding.
       This looks at the median bus only. Where fewer than half the buses wait, their waiting is still in the runtimes, mostly in the 85th percentile.</li>
     <li>If the timetable changed between two of the days, trips from both are pooled. Each trip's excess is against its own timetable. The scheduled median is over all of them.</li>
@@ -391,24 +415,26 @@ function switches(data, view) {
 }
 
 /** The whole page for one view, as HTML. Throws if the data can't be shown. */
-export function page(data, view, now, width) {
+export function page(data, view, now, width, more = false) {
   check(data);
   const d = direction(data, view.route, view.dir);
   if (!d) throw new Error("ops.json has no such direction");
   const stale = isStale(data, now)
     ? `<p class="stale" role="status">These numbers are out of date. Generated ${clock(data.meta.generated_at)}, newest day loaded ${day(data.meta.newest_loaded_day)}.</p>` : "";
+  const { sentence, figures } = headline(d, data);
   return `${stale}${switches(data, view)}
-    <p class="headline">${esc(headlineText(d, data))}</p><p class="source">${sourceLine(data)}</p>
-    ${runtimeSection(d, view.band, data, width)}${adherenceSection(d, view.band, data)}${healthSection(data, now)}${methodSection(data)}
+    <p class="headline">${esc(sentence)}</p><p class="figures">${esc(figures)}</p>
+    <p class="source">${sourceLine(data)}</p>
+    ${runtimeSection(d, view.band, data, width, more)}${adherenceSection(d, view.band, data)}${healthSection(data, now)}${methodSection(data)}
     <footer>Not affiliated with the City of Ottawa or OC Transpo. Uses OC Transpo open data under the City of Ottawa Open Data licence. Nothing here is an official statistic.</footer>`;
 }
 
 export const NO_DATA = `<p class="message">The numbers for this page could not be loaded, so none are shown.</p>`;
 
 /** page(), or the one message if the file is missing or malformed. */
-export function render(data, search, now, width) {
+export function render(data, search, now, width, more = false) {
   try {
-    return page(data, viewFrom(search, data), now, width);
+    return page(data, viewFrom(search, data), now, width, more);
   } catch (error) {
     console.error(error);
     return NO_DATA;
@@ -427,13 +453,14 @@ async function start(root) {
     console.error(error);
   }
   let width = 0;
+  let more = false; // the runtime table's extra columns, kept from view to view
   const draw = () => {
     const open = root.querySelector("details")?.open || location.hash === "#health";
     const active = root.contains(document.activeElement) ? document.activeElement : null;
-    const key = active && ["route", "band", "dir"].map((k) => k in active.dataset && `[data-${k}${active.dataset[k] ? `="${active.dataset[k]}"` : ""}]`).find(Boolean);
+    const key = active && ["route", "band", "dir", "more"].map((k) => k in active.dataset && `[data-${k}${active.dataset[k] ? `="${active.dataset[k]}"` : ""}]`).find(Boolean);
     const style = getComputedStyle(root);
     width = Math.round(root.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
-    root.innerHTML = data ? render(data, location.search, new Date(), width) : NO_DATA;
+    root.innerHTML = data ? render(data, location.search, new Date(), width, more) : NO_DATA;
     root.removeAttribute("aria-busy");
     const details = root.querySelector("details");
     if (details) details.open = open;
@@ -450,6 +477,10 @@ async function start(root) {
       const d = direction(data, b.dataset.route, view.dir);
       go({ route: d.route, dir: d.dir, band: headlineBand(d) });
     } else if (b?.dataset.band) go({ ...view, band: b.dataset.band });
+    else if (b && "more" in b.dataset) {
+      more = !more;
+      draw();
+    }
     else if (e.target.closest('a[href="#health"]')) {
       const details = root.querySelector("details");
       if (details) details.open = true;

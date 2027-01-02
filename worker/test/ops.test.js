@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  NO_DATA, adherenceSection, chart, day, narrowLines, headlineText, healthSection, isStale, min, page, render, runtimeSection, stopName, viewFrom,
+  NO_DATA, adherenceSection, chart, day, narrowLines, headline, healthSection, isStale, min, page, render, runtimeSection, stopName, viewFrom,
 } from "../../site/assets/ops.js";
 
 const NOW = new Date("2027-03-10T18:00:00Z"); // 13:00 in Toronto
@@ -47,31 +47,72 @@ const quietly = (fn) => { const { error } = console; console.error = () => {}; t
 
 // --- headline ---
 
-test("rule 1 names the segment, with the cell's own dates and counts", () => {
-  assert.equal(
-    headlineText(d7(), fixture()),
-    "Route 7 to North End / Harbour, weekdays evening, Alpha / Main to Bravo 2A: median scheduled 5.0 min, observed median 7.4 min, " +
-      "85th percentile 8.5 min, median excess 2.1 min (n=41 trips on 4 days, 2 Mar 2027 to 8 Mar 2027).",
-  );
+test("rule 1: one sentence names the segment, the line below has the cell's own figures, dates and counts", () => {
+  assert.deepEqual(headline(d7(), fixture()), {
+    sentence: "Route 7 to North End / Harbour, evening, runs 2.1 min over schedule between Alpha / Main and Bravo 2A.",
+    figures: "Median scheduled 5.0 min · observed median 7.4 · 85th percentile 8.5 · median excess 2.1 · n=41 trips on 4 weekdays, 2 Mar to 8 Mar 2027",
+  });
+  const over = d7({ headline: { rule: "segment", cell: cell({ first_date: "2026-12-18", last_date: "2027-01-05" }) } });
+  assert.match(headline(over, fixture()).figures, /, 18 Dec 2026 to 5 Jan 2027$/); // both years when they differ
 });
 
 test("rule 2 says nothing runs over, and owns up to holding", () => {
   const h = { rule: "none_over", cells: 9, over_but_held: 0, first_date: "2027-03-02", last_date: "2027-03-09" };
-  assert.equal(
-    headlineText(d7({ headline: h }), fixture()),
-    "Route 7 to North End / Harbour, weekdays: no measured segment runs a median of a minute or more over its scheduled time (9 segment and band cells measured, 2 Mar 2027 to 9 Mar 2027).",
-  );
-  assert.equal(
-    headlineText(d7({ headline: { ...h, over_but_held: 2 } }), fixture()),
-    "Route 7 to North End / Harbour, weekdays: no measured segment needs more time. 2 of 9 segment and band cells run a minute or more long, but only where the median bus arrives early and waits (2 Mar 2027 to 9 Mar 2027).",
-  );
+  const says = (o) => headline(d7({ headline: { ...h, ...o } }), fixture());
+  assert.deepEqual(says({}), {
+    sentence: "Route 7 to North End / Harbour: no measured segment runs a median of a minute or more over its scheduled runtime.",
+    figures: "9 segment and band cells measured · weekdays, 2 Mar to 9 Mar 2027",
+  });
+  assert.deepEqual(says({ over_but_held: 2 }), {
+    sentence: "Route 7 to North End / Harbour: no measured segment needs more time; it runs a median of a minute or more over its scheduled runtime only where the median bus arrives early and waits.",
+    figures: "2 of 9 segment and band cells run a minute or more over · weekdays, 2 Mar to 9 Mar 2027",
+  });
+  assert.match(says({ over_but_held: 1 }).figures, /^1 of 9 segment and band cells runs /);
 });
 
 test("rule 3: no cell meets the minimum, and the table still lists the cells with their counts", () => {
   const d = d7({ headline: { rule: "not_enough" }, cells: [few()] });
-  assert.equal(headlineText(d, fixture()), "Not enough weekday data yet for route 7 to North End / Harbour.");
+  assert.deepEqual(headline(d, fixture()), {
+    sentence: "Not enough weekday data yet for route 7 to North End / Harbour.",
+    figures: "A segment needs at least 30 trips on 3 weekdays.",
+  });
   const html = text(runtimeSection(d, "mid", fixture(), WIDTH));
-  assert.match(html, /Alpha \/ Main to Bravo 2A fewer than 30 trips 12 of 44 2/);
+  assert.match(html, /Alpha \/ Main to Bravo 2A fewer than 30 trips \(12 on 2 days\) 12 of 44/);
+});
+
+test("the legend and the figures keep the technical terms", () => {
+  const html = text(page(fixture(), { route: "7", dir: 0, band: "mid" }, NOW, WIDTH));
+  assert.match(html, /scheduled \(median\) &nbsp; observed median, line to the 85th percentile/);
+  assert.doesNotMatch(html, /typical|slow trips [\d(]/i);
+});
+
+// --- the runtime table's columns ---
+
+const columns = (html) => [...html.match(/<thead>.*?<\/thead>/s)[0].matchAll(/<th [^>]*>(.*?)<\/th>/g)].map((m) => m[1]).filter(Boolean);
+const mixed = d7({ cells: [cell(), quiet({ more_time_than_needed: true, excess_p85_s: -70 }), few(), cell({ in_main_pattern: false })] });
+
+test("three columns wait behind the More columns button", () => {
+  const shown = (more) => runtimeSection(mixed, "mid", fixture(), WIDTH, more);
+  const few5 = ["Segment", "Scheduled, median, min", "Observed, median, min", "Excess, median, min", "Trips measured, of scheduled"];
+  assert.deepEqual(columns(shown(false)), few5);
+  assert.deepEqual(columns(shown(true)), [...few5.slice(0, 3), "Observed, 85th pct, min", few5[3], "Lateness at from-stop, median, min", few5[4], "Days"]);
+  assert.match(shown(false), /<button type="button"[^>]* aria-pressed="false">More columns<\/button>/);
+  assert.match(shown(true), /<button type="button"[^>]* aria-pressed="true">More columns<\/button>/);
+  assert.match(text(shown(true)), /Bravo 2A 5\.0 7\.4 8\.5 \+2\.1 \+0\.5 41 of 44 4 too little time/);
+  assert.match(text(shown(true)), /85th pct excess −1\.2 min/);
+  assert.doesNotMatch(text(shown(false)), /85th pct excess/);
+});
+
+test("every runtime row spans the same columns, and a narrow screen has the flag under the name", () => {
+  for (const width of [358, 852, WIDTH]) for (const more of [false, true]) {
+    const html = runtimeSection(mixed, "mid", fixture(), width, more);
+    const want = (more ? 8 : 5) + (width === WIDTH ? 1 : 0);
+    for (const tr of html.match(/<tr.*?<\/tr>/gs)) {
+      const span = [...tr.matchAll(/<t[hd]([^>]*)>/g)].reduce((n, m) => n + Number(m[1].match(/colspan="(\d+)"/)?.[1] ?? 1), 0);
+      assert.equal(span, want, tr);
+    }
+    assert.equal(/Bravo 2A<div class="under-name"><span class="flag over">too little time/.test(html), width !== WIDTH);
+  }
 });
 
 // --- view ---
@@ -96,8 +137,8 @@ test("a bad or missing band gives that direction's headline band, or midday", ()
 
 test("a cell under its minimum shows its counts, no numbers and no mark", () => {
   const html = runtimeSection(d7({ cells: [cell(), few(), few({ trips: 35 })] }), "mid", fixture(), WIDTH);
-  assert.match(text(html), /fewer than 30 trips 12 of 44 2/);
-  assert.match(text(html), /fewer than 3 days 35 of 44 2/);
+  assert.match(text(html), /fewer than 30 trips \(12 on 2 days\) 12 of 44/);
+  assert.match(text(html), /fewer than 3 days \(35 on 2 days\) 35 of 44/);
   const svg = chart([few()], fixture().meta, WIDTH);
   assert.doesNotMatch(svg, /class="dot"/);
   assert.match(svg, /fewer than 30 trips \(12 on 2 days\)/);
@@ -106,7 +147,7 @@ test("a cell under its minimum shows its counts, no numbers and no mark", () => 
 test("highlights carry words, and a held cell is explained and not highlighted", () => {
   const html = runtimeSection(
     d7({ cells: [cell(), quiet({ more_time_than_needed: true, excess_median_s: -130 }), cell({ is_held: true, too_little_time: false, from_lateness_median_s: -95 })] }),
-    "mid", fixture(), WIDTH,
+    "mid", fixture(), WIDTH, true,
   );
   assert.equal(html.match(/flag over/g).length, 1);
   assert.equal(html.match(/flag under/g).length, 1);
@@ -144,7 +185,7 @@ test("too few weekdays: sections 1 to 3 say so with the days that qualified, and
   assert.equal(text(html).match(/Not enough weekdays yet\. This needs 3 weekdays, without holidays, school breaks or incomplete days\. Qualified so far: 2 Mar 2027\./g).length, 3);
   assert.match(text(html), /1,431 of 1,440 expected polls were good, 9 gap minutes/);
   assert.doesNotMatch(html, /<svg viewBox="0 0 1192|Weekdays 2 Mar/);
-  assert.match(headlineText(d7(), fixture({ window: { days: [], enough: false } })), /None has qualified so far/);
+  assert.match(headline(d7(), fixture({ window: { days: [], enough: false } })).figures, /None has qualified so far/);
 });
 
 test("stale after 36 hours, or when the newest day is over 2 days old, with everything still shown", () => {
@@ -157,7 +198,7 @@ test("stale after 36 hours, or when the newest day is over 2 days old, with ever
   assert.equal(isStale(fixture({ meta: { generated_at: "2027-03-11T03:00:00Z", newest_loaded_day: "2027-03-08" } }), new Date("2027-03-11T04:30:00Z")), false);
   const html = page(fixture({ meta: { newest_loaded_day: "2027-03-07" } }), { route: "7", dir: 0, band: "mid" }, NOW, WIDTH);
   assert.match(text(html), /These numbers are out of date\. Generated 10 Mar 2027, 12:00 Toronto time/);
-  assert.match(text(html), /median excess 2\.1 min/);
+  assert.match(text(html), /runs 2\.1 min over schedule/);
   assert.doesNotMatch(page(fixture(), { route: "7", dir: 0, band: "mid" }, NOW, WIDTH), /out of date/);
 });
 
