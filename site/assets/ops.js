@@ -85,7 +85,7 @@ export function isStale(data, now) {
 function notEnough(data) {
   const { days } = data.window;
   const have = days.length ? `Qualified so far: ${days.map(day).join(", ")}.` : "None has qualified so far.";
-  return `Not enough weekdays yet. This needs ${plural(data.meta.min_days, "weekday")}. ${have}`;
+  return `Not enough weekdays yet. This needs ${plural(data.meta.min_days, "weekday")}, without holidays, school breaks or incomplete days. ${have}`;
 }
 
 export function headlineText(d, data) {
@@ -134,7 +134,7 @@ function axis(maxS) {
 /** One row per segment: a tick at the scheduled runtime, a dot at the observed median, a line to the 85th. */
 export function chart(cells, meta, width) {
   const narrow = width < 700;
-  const label = narrow ? 0 : 330;
+  const label = narrow ? 0 : 372;
   const right = narrow ? 6 : 262;
   const rowH = narrow ? 40 : 29;
   const shown = cells.filter((c) => c.meets_minimum);

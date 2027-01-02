@@ -140,7 +140,7 @@ test("a missing or malformed file shows one message and nothing else", () => {
 test("too few weekdays: sections 1 to 3 say so with the days that qualified, and health still shows", () => {
   const data = fixture({ window: { days: ["2027-03-02"], enough: false } });
   const html = page(data, { route: "7", dir: 0, band: "mid" }, NOW, WIDTH);
-  assert.equal(text(html).match(/Not enough weekdays yet\. This needs 3 weekdays\. Qualified so far: 2 Mar 2027\./g).length, 3);
+  assert.equal(text(html).match(/Not enough weekdays yet\. This needs 3 weekdays, without holidays, school breaks or incomplete days\. Qualified so far: 2 Mar 2027\./g).length, 3);
   assert.match(text(html), /1,431 of 1,440 expected polls were good, 9 gap minutes/);
   assert.doesNotMatch(html, /<svg viewBox="0 0 1192|Weekdays 2 Mar/);
   assert.match(headlineText(d7(), fixture({ window: { days: [], enough: false } })), /None has qualified so far/);
