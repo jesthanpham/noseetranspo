@@ -91,22 +91,33 @@ test("the legend and the figures keep the technical terms", () => {
 const columns = (html) => [...html.match(/<thead>.*?<\/thead>/s)[0].matchAll(/<th [^>]*>(.*?)<\/th>/g)].map((m) => m[1]).filter(Boolean);
 const mixed = d7({ cells: [cell(), quiet({ more_time_than_needed: true, excess_p85_s: -70 }), few(), cell({ in_main_pattern: false })] });
 
-test("three columns wait behind the More columns button", () => {
-  const shown = (more) => runtimeSection(mixed, "mid", fixture(), WIDTH, more);
+test("a narrow screen keeps three columns behind the More columns button", () => {
+  const shown = (more) => runtimeSection(mixed, "mid", fixture(), 852, more);
   const few5 = ["Segment", "Scheduled, median, min", "Observed, median, min", "Excess, median, min", "Trips measured, of scheduled"];
   assert.deepEqual(columns(shown(false)), few5);
   assert.deepEqual(columns(shown(true)), [...few5.slice(0, 3), "Observed, 85th pct, min", few5[3], "Lateness at from-stop, median, min", few5[4], "Days"]);
   assert.match(shown(false), /<button type="button"[^>]* aria-pressed="false">More columns<\/button>/);
   assert.match(shown(true), /<button type="button"[^>]* aria-pressed="true">More columns<\/button>/);
-  assert.match(text(shown(true)), /Bravo 2A 5\.0 7\.4 8\.5 \+2\.1 \+0\.5 41 of 44 4 too little time/);
+  assert.match(text(shown(true)), /5\.0 7\.4 8\.5 \+2\.1 \+0\.5 41 of 44 4/);
   assert.match(text(shown(true)), /85th pct excess −1\.2 min/);
   assert.doesNotMatch(text(shown(false)), /85th pct excess/);
+});
+
+test("a wide screen shows every column and has no More columns button", () => {
+  for (const more of [false, true]) {
+    const html = runtimeSection(mixed, "mid", fixture(), WIDTH, more);
+    assert.deepEqual(columns(html), ["Segment", "Scheduled, median, min", "Observed, median, min", "Observed, 85th pct, min", "Excess, median, min",
+      "Lateness at from-stop, median, min", "Trips measured, of scheduled", "Days"]);
+    assert.doesNotMatch(html, /More columns/);
+    assert.match(text(html), /Bravo 2A 5\.0 7\.4 8\.5 \+2\.1 \+0\.5 41 of 44 4 too little time/);
+    assert.match(text(html), /85th pct excess −1\.2 min/);
+  }
 });
 
 test("every runtime row spans the same columns, and a narrow screen has the flag under the name", () => {
   for (const width of [358, 852, WIDTH]) for (const more of [false, true]) {
     const html = runtimeSection(mixed, "mid", fixture(), width, more);
-    const want = (more ? 8 : 5) + (width === WIDTH ? 1 : 0);
+    const want = (more || width === WIDTH ? 8 : 5) + (width === WIDTH ? 1 : 0);
     for (const tr of html.match(/<tr.*?<\/tr>/gs)) {
       const span = [...tr.matchAll(/<t[hd]([^>]*)>/g)].reduce((n, m) => n + Number(m[1].match(/colspan="(\d+)"/)?.[1] ?? 1), 0);
       assert.equal(span, want, tr);

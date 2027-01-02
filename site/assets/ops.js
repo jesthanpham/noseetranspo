@@ -257,11 +257,15 @@ const legend = (cells, width) => LEGEND +
   (cells.some((c) => c.more_time_than_needed) ? ` <i class="early"></i>more time than needed` : "") +
   (width < NARROW ? `; number at right: median excess, min` : "");
 
-/** Below the same width as the chart, the flag goes under the segment's name. The default columns then fit. */
+/**
+ * A wide screen shows every column. Below the same width as the chart, the flag goes under the segment's name and
+ * three columns wait behind the More columns button, so the rest fit.
+ */
 function runtimeTable(cells, meta, width, more) {
   const narrow = width < NARROW;
-  const extra = (html) => (more ? html : "");
-  const columns = 5 + (narrow ? 0 : 1) + (more ? 3 : 0);
+  const all = more || !narrow;
+  const extra = (html) => (all ? html : "");
+  const columns = 5 + (narrow ? 0 : 1) + (all ? 3 : 0);
   let other = false;
   const rows = cells.map((c) => {
     let out = "";
@@ -274,13 +278,13 @@ function runtimeTable(cells, meta, width, more) {
       : c.more_time_than_needed ? `<span class="flag under">more time than needed${extra(`<br><small>85th pct excess ${signedMin(c.excess_p85_s)} min</small>`)}</span>`
       : waits(c) ? "arrives early and waits" : "";
     return `${out}<tr><th scope="row">${esc(segmentName(c))}${narrow && flag ? `<div class="under-name">${flag}</div>` : ""}</th>` +
-      (few ? `<td class="few" colspan="${more ? 5 : 3}">${few} (${counts(c)})</td>`
+      (few ? `<td class="few" colspan="${all ? 5 : 3}">${few} (${counts(c)})</td>`
         : `<td>${min(c.scheduled_median_s)}</td><td>${min(c.observed_median_s)}</td>${extra(`<td>${min(c.observed_p85_s)}</td>`)}` +
           `<td>${signedMin(c.excess_median_s)}</td>${extra(`<td>${signedMin(c.from_lateness_median_s)}</td>`)}`) +
       `<td>${count(c.trips)} of ${count(c.scheduled_trips)}</td>${extra(`<td>${count(c.days)}</td>`)}${narrow ? "" : `<td class="left">${flag}</td>`}</tr>`;
   }).join("");
   const head = (words) => `<th scope="col">${words}</th>`;
-  return `<button type="button" class="more" data-more aria-pressed="${more}">More columns</button>
+  return `${narrow ? `<button type="button" class="more" data-more aria-pressed="${more}">More columns</button>` : ""}
     <div class="scroll" tabindex="0" role="region" aria-label="Running time by segment, table"><table class="runtimes">
     <thead><tr>${head("Segment")}${head("Scheduled, median, min")}${head("Observed, median, min")}${extra(head("Observed, 85th pct, min"))}${head("Excess, median, min")}${
       extra(head("Lateness at from-stop, median, min"))}${head("Trips measured, of scheduled")}${extra(head("Days"))}${narrow ? "" : head("")}</tr></thead>
