@@ -123,21 +123,21 @@ export function headline(d, data) {
     const c = h.cell;
     return {
       sentence: `${route}, ${BANDS[c.band]}, runs ${min(c.excess_median_s)} min over schedule between ${stopName(c.from_stop_name)} and ${stopName(c.to_stop_name)}.`,
-      figures: `Scheduled ${min(c.scheduled_median_s)} min · typical ${min(c.observed_median_s)} · slow trips ${min(c.observed_p85_s)} · ` +
-        `${plural(c.trips, "trip")} on ${plural(c.days, "weekday")}, ${dates(c.first_date, c.last_date)}`,
+      figures: `Median scheduled ${min(c.scheduled_median_s)} min · observed median ${min(c.observed_median_s)} · 85th percentile ${min(c.observed_p85_s)} · ` +
+        `median excess ${min(c.excess_median_s)} · n=${plural(c.trips, "trip")} on ${plural(c.days, "weekday")}, ${dates(c.first_date, c.last_date)}`,
     };
   }
   if (h.rule === "none_over") {
-    const pairs = plural(h.cells, "segment and time band pair");
+    const cells = plural(h.cells, "segment and band cell");
     const when = `weekdays, ${dates(h.first_date, h.last_date)}`;
     return h.over_but_held
       ? {
-        sentence: `${route}: no measured segment needs more time; it runs a minute or more over schedule only where the typical bus arrives early and waits.`,
-        figures: `${count(h.over_but_held)} of ${pairs} ${h.over_but_held === 1 ? "runs" : "run"} a minute or more over · ${when}`,
+        sentence: `${route}: no measured segment needs more time; it runs a median of a minute or more over its scheduled runtime only where the median bus arrives early and waits.`,
+        figures: `${count(h.over_but_held)} of ${cells} ${h.over_but_held === 1 ? "runs" : "run"} a minute or more over · ${when}`,
       }
       : {
-        sentence: `${route}: no measured segment typically runs a minute or more over schedule.`,
-        figures: `${pairs} measured · ${when}`,
+        sentence: `${route}: no measured segment runs a median of a minute or more over its scheduled runtime.`,
+        figures: `${cells} measured · ${when}`,
       };
   }
   if (h.rule === "not_enough") {
@@ -220,8 +220,8 @@ export function chart(cells, meta, width) {
     const name = esc(segmentName(c));
     const flag = flagWords(c);
     const figure = few ? `${few} (${counts(c)})` : `${signedMin(c.excess_median_s)}${flag ? ` ${flag}` : ""}`;
-    const title = few ? figure : `scheduled ${min(c.scheduled_median_s)} min, typical ${min(c.observed_median_s)} min, ` +
-      `slow trips ${min(c.observed_p85_s)} min, median excess ${signedMin(c.excess_median_s)} min${flag ? `, ${flag}` : ""}`;
+    const title = few ? figure : `scheduled ${min(c.scheduled_median_s)} min, observed median ${min(c.observed_median_s)} min, ` +
+      `85th percentile ${min(c.observed_p85_s)} min, median excess ${signedMin(c.excess_median_s)} min${flag ? `, ${flag}` : ""}`;
     const lines = narrow ? narrowLines(c, meta, width) : [];
     const textH = lines.length * LINE;
     const rowH = narrow ? textH + 24 : 29;
@@ -250,8 +250,8 @@ export function chart(cells, meta, width) {
   return `<svg viewBox="0 0 ${width} ${y + 2}" role="img" aria-label="Scheduled and observed running time by segment, in minutes. The table below has the same numbers.">${labels}${top}${body}</svg>`;
 }
 
-const LEGEND = `<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 0v14" stroke="#1b1f23" stroke-width="2"/></svg> scheduled
-  &nbsp; <svg width="30" height="14" viewBox="0 0 30 14" aria-hidden="true"><path d="M5 7h25" stroke="#7b848d" stroke-width="2"/><circle cx="5" cy="7" r="4.5" fill="#1b1f23"/></svg> typical trip, line to slow trips (85th percentile)`;
+const LEGEND = `<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 0v14" stroke="#1b1f23" stroke-width="2"/></svg> scheduled (median)
+  &nbsp; <svg width="30" height="14" viewBox="0 0 30 14" aria-hidden="true"><path d="M5 7h25" stroke="#7b848d" stroke-width="2"/><circle cx="5" cy="7" r="4.5" fill="#1b1f23"/></svg> observed median, line to the 85th percentile`;
 const legend = (cells, width) => LEGEND +
   (cells.some((c) => c.too_little_time) ? ` <i class="late"></i>too little time` : "") +
   (cells.some((c) => c.more_time_than_needed) ? ` <i class="early"></i>more time than needed` : "") +
@@ -282,7 +282,7 @@ function runtimeTable(cells, meta, width, more) {
   const head = (words) => `<th scope="col">${words}</th>`;
   return `<button type="button" class="more" data-more aria-pressed="${more}">More columns</button>
     <div class="scroll" tabindex="0" role="region" aria-label="Running time by segment, table"><table class="runtimes">
-    <thead><tr>${head("Segment")}${head("Scheduled, min")}${head("Typical (median), min")}${extra(head("Observed 85th percentile, min"))}${head("Median excess, min")}${
+    <thead><tr>${head("Segment")}${head("Scheduled, median, min")}${head("Observed, median, min")}${extra(head("Observed, 85th pct, min"))}${head("Excess, median, min")}${
       extra(head("Lateness at from-stop, median, min"))}${head("Trips measured, of scheduled")}${extra(head("Days"))}${narrow ? "" : head("")}</tr></thead>
     <tbody>${rows}</tbody></table></div>`;
 }
@@ -380,7 +380,7 @@ export function methodSection(data) {
       A runtime of zero or less, which can only come from two buses reporting one trip, counts as not measured.
       A segment with no trip scheduled in a band has no row there.</li>
     <li>A segment needs at least ${m.min_trips} trips from at least ${m.min_days} days to show runtimes. An adherence row needs ${m.min_trips} arrivals.</li>
-    <li>Scheduled and "typical" runtimes are medians. "Slow trips" is the 85th percentile of observed runtime. Lateness at the from-stop is negative when the bus arrives early.</li>
+    <li>Lateness at the from-stop is negative when the bus arrives early.</li>
     <li>Observed runtime is arrival to arrival: it includes any dwell or holding at the from-stop, and from a station it includes time stopped there.</li>
     <li>Median excess is the median of each trip's own difference between observed and scheduled runtime, so it need not equal the observed median minus the scheduled median shown with it.</li>
     <li>"Too little time" marks up to three segments per direction and band with the largest median excess, each at least ${floor}.

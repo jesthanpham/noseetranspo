@@ -50,7 +50,7 @@ const quietly = (fn) => { const { error } = console; console.error = () => {}; t
 test("rule 1: one sentence names the segment, the line below has the cell's own figures, dates and counts", () => {
   assert.deepEqual(headline(d7(), fixture()), {
     sentence: "Route 7 to North End / Harbour, evening, runs 2.1 min over schedule between Alpha / Main and Bravo 2A.",
-    figures: "Scheduled 5.0 min · typical 7.4 · slow trips 8.5 · 41 trips on 4 weekdays, 2 Mar to 8 Mar 2027",
+    figures: "Median scheduled 5.0 min · observed median 7.4 · 85th percentile 8.5 · median excess 2.1 · n=41 trips on 4 weekdays, 2 Mar to 8 Mar 2027",
   });
   const over = d7({ headline: { rule: "segment", cell: cell({ first_date: "2026-12-18", last_date: "2027-01-05" }) } });
   assert.match(headline(over, fixture()).figures, /, 18 Dec 2026 to 5 Jan 2027$/); // both years when they differ
@@ -60,14 +60,14 @@ test("rule 2 says nothing runs over, and owns up to holding", () => {
   const h = { rule: "none_over", cells: 9, over_but_held: 0, first_date: "2027-03-02", last_date: "2027-03-09" };
   const says = (o) => headline(d7({ headline: { ...h, ...o } }), fixture());
   assert.deepEqual(says({}), {
-    sentence: "Route 7 to North End / Harbour: no measured segment typically runs a minute or more over schedule.",
-    figures: "9 segment and time band pairs measured · weekdays, 2 Mar to 9 Mar 2027",
+    sentence: "Route 7 to North End / Harbour: no measured segment runs a median of a minute or more over its scheduled runtime.",
+    figures: "9 segment and band cells measured · weekdays, 2 Mar to 9 Mar 2027",
   });
   assert.deepEqual(says({ over_but_held: 2 }), {
-    sentence: "Route 7 to North End / Harbour: no measured segment needs more time; it runs a minute or more over schedule only where the typical bus arrives early and waits.",
-    figures: "2 of 9 segment and time band pairs run a minute or more over · weekdays, 2 Mar to 9 Mar 2027",
+    sentence: "Route 7 to North End / Harbour: no measured segment needs more time; it runs a median of a minute or more over its scheduled runtime only where the median bus arrives early and waits.",
+    figures: "2 of 9 segment and band cells run a minute or more over · weekdays, 2 Mar to 9 Mar 2027",
   });
-  assert.match(says({ over_but_held: 1 }).figures, /^1 of 9 segment and time band pairs runs /);
+  assert.match(says({ over_but_held: 1 }).figures, /^1 of 9 segment and band cells runs /);
 });
 
 test("rule 3: no cell meets the minimum, and the table still lists the cells with their counts", () => {
@@ -80,10 +80,10 @@ test("rule 3: no cell meets the minimum, and the table still lists the cells wit
   assert.match(html, /Alpha \/ Main to Bravo 2A fewer than 30 trips \(12 on 2 days\) 12 of 44/);
 });
 
-test("\"typical\" and \"slow trips\" are in the legend and explained in the method notes", () => {
+test("the legend and the figures keep the technical terms", () => {
   const html = text(page(fixture(), { route: "7", dir: 0, band: "mid" }, NOW, WIDTH));
-  assert.match(html, /scheduled &nbsp; typical trip, line to slow trips \(85th percentile\)/);
-  assert.match(html, /"typical" runtimes are medians\. "Slow trips" is the 85th percentile/);
+  assert.match(html, /scheduled \(median\) &nbsp; observed median, line to the 85th percentile/);
+  assert.doesNotMatch(html, /typical|slow trips [\d(]/i);
 });
 
 // --- the runtime table's columns ---
@@ -93,9 +93,9 @@ const mixed = d7({ cells: [cell(), quiet({ more_time_than_needed: true, excess_p
 
 test("three columns wait behind the More columns button", () => {
   const shown = (more) => runtimeSection(mixed, "mid", fixture(), WIDTH, more);
-  const few5 = ["Segment", "Scheduled, min", "Typical (median), min", "Median excess, min", "Trips measured, of scheduled"];
+  const few5 = ["Segment", "Scheduled, median, min", "Observed, median, min", "Excess, median, min", "Trips measured, of scheduled"];
   assert.deepEqual(columns(shown(false)), few5);
-  assert.deepEqual(columns(shown(true)), [...few5.slice(0, 3), "Observed 85th percentile, min", few5[3], "Lateness at from-stop, median, min", few5[4], "Days"]);
+  assert.deepEqual(columns(shown(true)), [...few5.slice(0, 3), "Observed, 85th pct, min", few5[3], "Lateness at from-stop, median, min", few5[4], "Days"]);
   assert.match(shown(false), /<button type="button"[^>]* aria-pressed="false">More columns<\/button>/);
   assert.match(shown(true), /<button type="button"[^>]* aria-pressed="true">More columns<\/button>/);
   assert.match(text(shown(true)), /Bravo 2A 5\.0 7\.4 8\.5 \+2\.1 \+0\.5 41 of 44 4 too little time/);
