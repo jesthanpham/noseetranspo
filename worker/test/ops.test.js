@@ -1,0 +1,205 @@
+// The /ops page's states, from hand-written data. The numbers below are made up and small on purpose.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+  NO_DATA, adherenceSection, chart, day, headlineText, healthSection, isStale, min, page, render, runtimeSection, stopName, viewFrom,
+} from "../../site/assets/ops.js";
+
+const NOW = new Date("2027-03-10T18:00:00Z"); // 13:00 in Toronto
+const WIDTH = 1192;
+
+const cell = (o = {}) => ({
+  stop_id: "a", to_stop_id: "b", from_stop_name: "ALPHA / MAIN", to_stop_name: "BRAVO 2A", band: "mid",
+  row_order: 1001, in_main_pattern: true, trips: 41, days: 4, first_date: "2027-03-02", last_date: "2027-03-08",
+  scheduled_median_s: 300, observed_median_s: 444, observed_p85_s: 510, excess_median_s: 126, excess_p85_s: 200,
+  from_lateness_median_s: 30, meets_minimum: true, is_held: false, runs_over: true, too_little_time: true,
+  more_time_than_needed: false, ...o,
+});
+const quiet = (o = {}) => cell({ excess_median_s: 6, runs_over: false, too_little_time: false, ...o });
+const few = (o = {}) => quiet({ trips: 12, days: 2, meets_minimum: false, ...o });
+const row = (o = {}) => ({ band: "mid", stop_id: null, stop_name: null, row_order: null, in_main_pattern: null, arrivals: 200, pct_early: 0.2, pct_on_time: 0.7, pct_late: 0.1, ...o });
+const dir = (route, n, o = {}) => ({ route, dir: n, headsigns: ["North End"], headline: { rule: "not_enough" }, cells: [], adherence: [], ...o });
+
+function fixture(o = {}) {
+  return {
+    meta: {
+      generated_at: "2027-03-10T17:00:00+00:00", newest_loaded_day: "2027-03-09", newest_loaded_day_complete: true,
+      latest_complete_day: "2027-03-09", window_days: 10, lookback_days: 45, min_trips: 30, min_days: 3, floor_s: 60,
+      hold_s: -60, on_time_early_s: -60, on_time_late_s: 300, ...o.meta,
+    },
+    window: { days: ["2027-03-02", "2027-03-03", "2027-03-08", "2027-03-09"], enough: true, ...o.window },
+    default: { route: "6", dir: 1, band: "pm" },
+    directions: ["6", "7", "11", "88"].flatMap((r) => [0, 1].map((n) =>
+      r === "7" && n === 0
+        ? dir(r, n, { headsigns: ["North End", "Harbour"], headline: { rule: "segment", cell: cell({ band: "eve" }) }, cells: [cell(), cell({ band: "eve" })], adherence: [row()] })
+        : dir(r, n))),
+    health: {
+      service_date: "2027-03-09", good_polls: 1431, expected_polls: 1440, gap_minutes: 9, stale_polls: 0, low_polls: 2,
+      live_trip_ids: 7000, unmatched_trip_ids: 61, relabelled_trips: 5, timepoints: 28000, timepoints_without_arrival: 350, ...o.health,
+    },
+    excluded: [{ from_date: "2027-02-15", to_date: "2027-02-15", reason: "Family Day" }, { from_date: "2027-03-15", to_date: "2027-03-19", reason: "March break" }],
+  };
+}
+const text = (html) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+const d7 = (o = {}) => ({ ...fixture().directions[2], ...o });
+const quietly = (fn) => { const { error } = console; console.error = () => {}; try { return fn(); } finally { console.error = error; } };
+
+// --- headline ---
+
+test("rule 1 names the segment, with the cell's own dates and counts", () => {
+  assert.equal(
+    headlineText(d7(), fixture()),
+    "Route 7 to North End / Harbour, weekdays evening, Alpha / Main to Bravo 2A: median scheduled 5.0 min, observed median 7.4 min, " +
+      "85th percentile 8.5 min, median excess 2.1 min (n=41 trips on 4 days, 2 Mar 2027 to 8 Mar 2027).",
+  );
+});
+
+test("rule 2 says nothing runs over, and owns up to holding", () => {
+  const h = { rule: "none_over", cells: 9, over_but_held: 0, first_date: "2027-03-02", last_date: "2027-03-09" };
+  assert.equal(
+    headlineText(d7({ headline: h }), fixture()),
+    "Route 7 to North End / Harbour, weekdays: no measured segment runs a median of a minute or more over its scheduled time (9 segment and band cells measured, 2 Mar 2027 to 9 Mar 2027).",
+  );
+  assert.equal(
+    headlineText(d7({ headline: { ...h, over_but_held: 2 } }), fixture()),
+    "Route 7 to North End / Harbour, weekdays: no measured segment needs more time. 2 of 9 segment and band cells run a minute or more long, but only where the median bus arrives early and waits (2 Mar 2027 to 9 Mar 2027).",
+  );
+});
+
+test("rule 3: no cell meets the minimum, and the table still lists the cells with their counts", () => {
+  const d = d7({ headline: { rule: "not_enough" }, cells: [few()] });
+  assert.equal(headlineText(d, fixture()), "Not enough weekday data yet for route 7 to North End / Harbour.");
+  const html = text(runtimeSection(d, "mid", fixture(), WIDTH));
+  assert.match(html, /Alpha \/ Main to Bravo 2A fewer than 30 trips 12 2/);
+});
+
+// --- view ---
+
+test("the URL picks the view; a bad route or direction gives the whole default view", () => {
+  const data = fixture();
+  assert.deepEqual(viewFrom("?route=7&dir=0&band=am", data), { route: "7", dir: 0, band: "am" });
+  for (const bad of ["", "?route=95&dir=0&band=am", "?route=7&band=am", "?route=7&dir=2&band=am", "?dir=0&band=am", "?route=7&dir=&band=am"]) {
+    assert.deepEqual(viewFrom(bad, data), { route: "6", dir: 1, band: "pm" }, bad);
+  }
+});
+
+test("a bad or missing band gives that direction's headline band, or midday", () => {
+  const data = fixture();
+  for (const band of ["", "&band=night", "&band=toString"]) {
+    assert.equal(viewFrom(`?route=7&dir=0${band}`, data).band, "eve");
+    assert.equal(viewFrom(`?route=11&dir=0${band}`, data).band, "mid");
+  }
+});
+
+// --- cells and rows under their minimum ---
+
+test("a cell under its minimum shows its counts, no numbers and no mark", () => {
+  const html = runtimeSection(d7({ cells: [cell(), few(), few({ trips: 35 })] }), "mid", fixture(), WIDTH);
+  assert.match(text(html), /fewer than 30 trips 12 2/);
+  assert.match(text(html), /fewer than 3 days 35 2/);
+  const svg = chart([few()], fixture().meta, WIDTH);
+  assert.doesNotMatch(svg, /class="dot"/);
+  assert.match(svg, /fewer than 30 trips \(12 on 2 days\)/);
+});
+
+test("highlights carry words, and a held cell is explained and not highlighted", () => {
+  const html = runtimeSection(
+    d7({ cells: [cell(), quiet({ more_time_than_needed: true, excess_median_s: -130 }), cell({ is_held: true, too_little_time: false, from_lateness_median_s: -95 })] }),
+    "mid", fixture(), WIDTH,
+  );
+  assert.equal(html.match(/flag over/g).length, 1);
+  assert.equal(html.match(/flag under/g).length, 1);
+  assert.match(text(html), /\+2\.1 −1\.6 41 4 arrives early and waits/);
+});
+
+test("other stopping patterns come under their own subheading, once", () => {
+  const html = runtimeSection(d7({ cells: [cell(), quiet({ in_main_pattern: false }), quiet({ in_main_pattern: false })] }), "mid", fixture(), WIDTH);
+  assert.equal(html.match(/Other stopping patterns/g).length, 2); // the chart and the table
+});
+
+test("an adherence row under 30 arrivals has its count and no percentages", () => {
+  const html = text(adherenceSection(d7({ adherence: [row({ arrivals: 29, pct_early: null, pct_on_time: null, pct_late: null })] }), "mid", fixture()));
+  assert.match(html, /Midday fewer than 30 arrivals 29/);
+  assert.doesNotMatch(html, /\d%|\d\.\d/);
+});
+
+// --- honest states ---
+
+test("a missing or malformed file shows one message and nothing else", () => {
+  quietly(() => {
+    for (const bad of [null, {}, [], "x", { meta: {} }, { ...fixture(), directions: [] }, { ...fixture(), window: {} }, { ...fixture(), excluded: undefined }]) {
+      assert.equal(render(bad, "", NOW, WIDTH), NO_DATA);
+    }
+    const hole = fixture();
+    hole.directions[2].cells[0].observed_median_s = null;
+    assert.equal(render(hole, "?route=7&dir=0&band=mid", NOW, WIDTH), NO_DATA);
+  });
+});
+
+test("too few weekdays: sections 1 to 3 say so with the days that qualified, and health still shows", () => {
+  const data = fixture({ window: { days: ["2027-03-02"], enough: false } });
+  const html = page(data, { route: "7", dir: 0, band: "mid" }, NOW, WIDTH);
+  assert.equal(text(html).match(/Not enough weekdays yet\. This needs 3 weekdays\. Qualified so far: 2 Mar 2027\./g).length, 3);
+  assert.match(text(html), /1,431 of 1,440 expected polls were good, 9 gap minutes/);
+  assert.doesNotMatch(html, /<svg viewBox="0 0 1192|Weekdays 2 Mar/);
+  assert.match(headlineText(d7(), fixture({ window: { days: [], enough: false } })), /None has qualified so far/);
+});
+
+test("stale after 36 hours, or when the newest day is over 2 days old, with everything still shown", () => {
+  const at = (meta) => isStale(fixture({ meta }), NOW);
+  assert.equal(at({ generated_at: "2027-03-09T06:00:00Z" }), false); // 36 hours
+  assert.equal(at({ generated_at: "2027-03-09T05:59:59Z" }), true);
+  assert.equal(at({ newest_loaded_day: "2027-03-08" }), false);
+  assert.equal(at({ newest_loaded_day: "2027-03-07" }), true);
+  // 23:30 in Toronto is already tomorrow in UTC.
+  assert.equal(isStale(fixture({ meta: { generated_at: "2027-03-11T03:00:00Z", newest_loaded_day: "2027-03-08" } }), new Date("2027-03-11T04:30:00Z")), false);
+  const html = page(fixture({ meta: { newest_loaded_day: "2027-03-07" } }), { route: "7", dir: 0, band: "mid" }, NOW, WIDTH);
+  assert.match(text(html), /These numbers are out of date\. Generated 10 Mar 2027, 12:00 Toronto time/);
+  assert.match(text(html), /median excess 2\.1 min/);
+  assert.doesNotMatch(page(fixture(), { route: "7", dir: 0, band: "mid" }, NOW, WIDTH), /out of date/);
+});
+
+test("health says when its day is over a week old, and when a newer day is incomplete", () => {
+  const html = (meta) => text(healthSection(fixture({ meta }), NOW));
+  assert.match(html({ latest_complete_day: "2027-03-02" }), /2 Mar 2027, is more than 7 days ago/);
+  assert.doesNotMatch(html({ latest_complete_day: "2027-03-03" }), /more than 7 days ago/);
+  assert.match(html({ newest_loaded_day: "2027-03-10", newest_loaded_day_complete: false }), /10 Mar 2027 is loaded but incomplete/);
+  assert.doesNotMatch(html({}), /incomplete/);
+});
+
+test("health shows a real 0 as 0 and an unknown as not counted", () => {
+  const html = text(healthSection(fixture({ health: { low_polls: null, relabelled_trips: null, unmatched_trip_ids: null, live_trip_ids: null } }), NOW));
+  assert.match(html, /Stale polls 0 /);
+  assert.match(html, /Low polls not counted/);
+  assert.match(html, /another trip's label not counted/);
+  assert.match(html, /not in the schedule not counted/);
+  assert.match(text(healthSection({ ...fixture(), health: null }, NOW)), /No data health figures for a complete day yet/);
+});
+
+// --- words ---
+
+test("times round to a tenth without a minus zero, and dates and names read plainly", () => {
+  assert.deepEqual([188, 0, -2, -90].map(min), ["3.1", "0.0", "0.0", "−1.5"]);
+  assert.throws(() => min(null));
+  assert.equal(day("2027-03-02"), "2 Mar 2027");
+  assert.throws(() => day("soon"));
+  assert.deepEqual(
+    ["TUNNEY'S PASTURE E", "ST-LAURENT / MONTRÉAL", "BILLINGS BRIDGE 1A (A)", "BELL H.S  WEST", "LANSDOWNE TD PLACE", "Already Mixed"].map(stopName),
+    ["Tunney's Pasture E", "St-Laurent / Montréal", "Billings Bridge 1A (A)", "Bell H.S West", "Lansdowne TD Place", "Already Mixed"],
+  );
+});
+
+test("names from the feed are escaped", () => {
+  const html = page(
+    (() => { const f = fixture(); f.directions[2].headsigns = ["<img src=x>"]; f.directions[2].cells[0].from_stop_name = "<b>x"; return f; })(),
+    { route: "7", dir: 0, band: "mid" }, NOW, WIDTH,
+  );
+  assert.doesNotMatch(html, /<img|<b>x/i);
+});
+
+test("the page names its files and the home page doesn't link to it", () => {
+  const site = (f) => readFileSync(new URL(`../../site/${f}`, import.meta.url), "utf8");
+  assert.match(site("ops.html"), /src="\/assets\/ops\.js"/);
+  for (const f of ["index.html", "how-we-measure.html", "sitemap.xml"]) assert.doesNotMatch(site(f), /["/]ops["<.]/);
+});

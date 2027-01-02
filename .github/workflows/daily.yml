@@ -1,6 +1,6 @@
 # Every morning: load yesterday (and any recent day a run missed) from S3 into BigQuery, run dbt
 # (models + data-quality tests), export the marts to JSON and publish the site. If dbt tests fail,
-# the site keeps yesterday's data.
+# the site keeps yesterday's data. The /ops page is built in steps of its own that can't hold the rest up.
 name: Daily pipeline
 
 on:
@@ -68,13 +68,44 @@ jobs:
         # A reloaded past day must also rebuild the incremental models from that day on.
         run: |
           uvx --from 'dbt-core==1.12.8' --with 'dbt-bigquery==1.12.5' \
-            dbt build --profiles-dir . ${DAY:+--vars "{rebuild_from: $DAY}"}
+            dbt build --profiles-dir . --exclude tag:ops ${DAY:+--vars "{rebuild_from: $DAY}"}
         env:
           DAY: ${{ inputs.date }}
 
+      # The models and tests behind /ops (dbt/models/ops). If this fails the home page still publishes, and
+      # the last step fails the run.
+      - name: dbt build for /ops
+        id: ops
+        continue-on-error: true
+        timeout-minutes: 15
+        working-directory: dbt
+        run: |
+          uvx --from 'dbt-core==1.12.8' --with 'dbt-bigquery==1.12.5' \
+            dbt build --profiles-dir . --select tag:ops ${DAY:+--vars "{rebuild_from: $DAY}"}
+        env:
+          DAY: ${{ inputs.date }}
+
+      # Writes ops.json only if the ops build succeeded. `outcome`, because `conclusion` says success even
+      # after a failure when continue-on-error is set.
       - name: Export site data
         id: export
         run: uv run python -m transit.export --out site
+        env:
+          OPS_OUTCOME: ${{ steps.ops.outcome }}
+
+      # A deploy replaces every file, so without this a bad ops run would blank /ops. The page itself warns
+      # once the file is more than 36 hours old. Nothing in here may fail the job.
+      - name: Keep the published ops.json
+        if: steps.export.outputs.ops_export != 'written'
+        run: |
+          file="$RUNNER_TEMP/ops.json"
+          if curl -fsS --max-time 30 -o "$file" https://noseetranspo.benzpham.com/data/ops.json \
+            && python3 -c 'import json, sys; json.load(open(sys.argv[1]))' "$file" \
+            && mkdir -p site/data && mv "$file" site/data/ops.json; then
+            echo "Publishing the ops.json that is already live."
+          else
+            echo "::warning::The live ops.json could not be fetched, so /ops goes out without one."
+          fi
 
       - name: Publish to Cloudflare
         if: vars.CLOUDFLARE_ACCOUNT_ID != ''
@@ -99,3 +130,14 @@ jobs:
             dbt test --profiles-dir . --select tag:alert --vars '{alert: true}' && exit 0
           echo "::error::The site was updated, but a day from the last 3 looks wrong, or a stored schedule has a malformed date. The log above names the check. dbt/tests or dbt/models/staging/staging.yml says what it means."
           exit 1
+
+      - name: Fail if /ops was not updated
+        if: ${{ !cancelled() }}
+        run: |
+          if [ "$OPS_BUILD" = failure ] || [ "$OPS_EXPORT" = failed ]; then
+            echo "::error::The home page was handled as usual, but /ops was not updated (ops build: $OPS_BUILD, ops export: ${OPS_EXPORT:-not run}). See those steps. If days are missing from /ops, run this workflow with the first missing date."
+            exit 1
+          fi
+        env:
+          OPS_BUILD: ${{ steps.ops.outcome }}
+          OPS_EXPORT: ${{ steps.export.outputs.ops_export }}
